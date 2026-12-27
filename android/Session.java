@@ -48,12 +48,16 @@ final class Session implements AutoCloseable {
     int selected,outputs;
     volatile int active;
     Grip grip;
+    static int sidewaysPlayerOne(android.content.SharedPreferences prefs) {
+        return prefs.getInt("sidewaysPlayerOne", Grip.DEFAULT_PLAYER_ONE);
+    }
+
     Session(Context ctx){
         context=ctx;
         scanner=ctx.getSystemService(BluetoothManager.class).getAdapter().getBluetoothLeScanner();
         prefs=ctx.getSharedPreferences("pad",0);
         grip = new Grip(prefs.getBoolean("gameC", false));
-        grip.playerOne = prefs.getInt("playerOne", 0);
+        grip.playerOne = sidewaysPlayerOne(prefs);
         selected=prefs.getInt("layout",4);
     }
 
@@ -93,10 +97,6 @@ final class Session implements AutoCloseable {
                 return;
             }
         }
-        if (grip.choosing()) {
-            Bridge.status("One or two players?", "Release the buttons. Press L + R for one player or SL + SR on each Joy-Con for two.");
-            return;
-        }
         int ready=(halves[0].ready?1:0)|(halves[1].ready?2:0);
         if (ready == 0) {
             Bridge.status("Connect your Joy-Cons","Hold SYNC on each Joy-Con until the lights flash. SYNC is between SL and SR.");
@@ -114,7 +114,7 @@ final class Session implements AutoCloseable {
         } else {
             String button = grip.gameC ? "− and + together" : "C";
             Bridge.status(active == 1 ? "Left Joy-Con" : active == 2 ? "Right Joy-Con" : "Both connected",
-                "Hold " + button + " for 3 seconds to choose one or two players.");
+                "Hold " + button + " for 3 seconds to switch between one and two players.");
         }
     }
     private void updateMouse(int index, byte[] frame, long time) {
@@ -183,24 +183,18 @@ final class Session implements AutoCloseable {
         Buttons.Half l=halves[0],r=halves[1];
         boolean gameC = prefs.getBoolean("gameC", false);
         if (gameC != grip.gameC && !l.rear && !r.rear && !grip.muted() && l.aux == 0 && r.aux == 0) {
-            int playerOne = grip.playerOne;
             grip = new Grip(gameC);
-            grip.playerOne = playerOne;
             show();
         }
         grip.sidewaysShoulders = prefs.getBoolean("sidewaysShoulders", false);
-        boolean wasChoosing = grip.choosing();
-        int previousRails = grip.rails;
-        int previousFirst = grip.playerOne;
+        grip.playerOne = sidewaysPlayerOne(prefs);
         long time = now();
         int choice = grip.update(l, r, selected, time, Setup.testing);
         if (choice == Grip.PAIR && selected != choice && l.inGrip(time) && r.inGrip(time))
             log("Charging grip detected on both sides");
-        if (!wasChoosing && grip.choosing()) show();
-        if (grip.choosing() && grip.rails != previousRails) log("Sideways selected " + grip.rails);
-        if(choice!=selected || grip.playerOne!=previousFirst){
-            selected=choice;
-            prefs.edit().putInt("layout",choice).putInt("playerOne",grip.playerOne).apply();
+        if (choice != selected) {
+            selected = choice;
+            prefs.edit().putInt("layout", choice).apply();
         }
         int ready=(l.ready?1:0)|(r.ready?2:0);
         updateMouse(index,frame,time);
@@ -251,7 +245,7 @@ final class Session implements AutoCloseable {
             outputs=desired;
         }
         int playing=startup.registration(physical);
-        if (active != playing || wasPreparing!=startup.preparing() || (wasChoosing && !grip.choosing())) {
+        if (active != playing || wasPreparing!=startup.preparing()) {
             active=playing;
             show();
         }
@@ -267,8 +261,8 @@ final class Session implements AutoCloseable {
         }
         for (Reader reader : readers) {
             if (reader == null || reader.ended || !halves[reader.index].ready) continue;
-            boolean waiting = selected == Grip.PAIR && active == 0 && !grip.choosing();
-            int slot = waiting ? 0 : grip.slot(selected, reader.index);
+            boolean waiting = selected == Grip.PAIR && active == 0;
+            int slot = waiting ? 0 : grip.player(selected, reader.index);
             reader.link.updateLight(slot, time);
             reader.link.updateGrip(halves[reader.index].inGrip(time), time);
             boolean streaming = (requested & (1 << reader.index)) != 0;

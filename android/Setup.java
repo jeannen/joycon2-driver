@@ -192,6 +192,11 @@ public final class Setup extends Activity {
                     else start();
                 });
                 cValue = row("C button","",() -> open(Page.C_BUTTON));
+                boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
+                row("Player 1 when sideways", rightFirst ? "Right" : "Left", () -> {
+                    prefs.edit().putInt("sidewaysPlayerOne", rightFirst ? 0 : 1).apply();
+                    open(Page.SETTINGS);
+                });
                 boolean shoulders = prefs.getBoolean("sidewaysShoulders", false);
                 row("L, ZL, R and ZR when sideways", shoulders ? "On" : "Off", () -> {
                     prefs.edit().putBoolean("sidewaysShoulders", !shoulders).apply();
@@ -265,9 +270,9 @@ public final class Setup extends Activity {
                 break;
             case PLAYERS:
                 title.setText("One or two players");
-                detail("Choose the number of players","Hold "+(gameC()?"− and + together":"C")+" for 3 seconds, then release. You have 10 seconds to choose.");
-                detail("One player","Press L and R together or attach both Joy-Cons to the charging grip.");
-                detail("Two players","Press SL and SR together on each Joy-Con. The first Joy-Con becomes Player 1.");
+                detail("Switch between one and two players","Hold "+(gameC()?"− and + together":"C")+" for 3 seconds. Release when the player lights change.");
+                detail("Player lights","Both lights show 1 when you play as a pair. In two-player mode, one shows 1 and the other shows 2. Swap them in Settings under Player 1 when sideways.");
+                detail("Charging grip","Attach both Joy-Cons to play as one controller.");
                 detail("Sideways controls","Use SL and SR. To use L, ZL, R and ZR too, turn them on in Settings.");
                 break;
             case SHORTCUTS:
@@ -280,9 +285,9 @@ public final class Setup extends Activity {
             case C_BUTTON:
                 title.setText("C button");
                 detail("","What should C do?");
-                row("Choose one or two players",gameC()?"":"✓",() -> chooseC(false));
+                row("Switch between one and two players",gameC()?"":"✓",() -> chooseC(false));
                 row("Use in games",gameC()?"✓":"",() -> chooseC(true));
-                detail("","If you use C in games, hold − and + together for 3 seconds to choose one or two players.");
+                detail("","If you use C in games, hold − and + together for 3 seconds to switch between one and two players.");
                 break;
             case STOP:
                 title.setText("Turn off the driver?");
@@ -497,7 +502,7 @@ public final class Setup extends Activity {
             if (session.connected.get(1) != null) sides |= 2;
         }
         int layout = session == null ? 0 : session.active;
-        boolean rightFirst = prefs.getInt("playerOne",0) == 1;
+        boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
         picture.update(sides,layout,rightFirst);
         String heading = Bridge.heading;
         String help = Bridge.hint;
@@ -704,7 +709,7 @@ public final class Setup extends Activity {
             stick.setText(axes("Left",x,y)+"\n"+axes("Right",rx,ry));
         } else {
             int side = prefs.getInt("layout",4);
-            boolean left = side == 1 || (side == Grip.BOTH && source.equals("P1") == (prefs.getInt("playerOne",0)==0));
+            boolean left = side == 1 || (side == Grip.BOTH && source.equals("P1") == (Session.sidewaysPlayerOne(prefs) == 0));
             picture.moveStick(left ? 0 : 1,left ? -y : y,left ? x : -x);
             stick.setText(axes(source,x,y));
         }

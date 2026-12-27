@@ -44,7 +44,6 @@ final class Buttons {
         int pressed() {
             return face | (aux << 8) | (rear ? 1 << 16 : 0);
         }
-        boolean shoulder(){return (face&64)!=0;}
         boolean chat(){return (aux & 0x40) != 0;}
     }
 

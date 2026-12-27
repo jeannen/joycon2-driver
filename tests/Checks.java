@@ -59,19 +59,19 @@ public class Checks {
         }
         Grip order = new Grip(false);
         for (int layout : new int[]{0, 1, 2, 3, 4}) {
-            assert order.slot(layout, 0) == 1;
-            assert order.slot(layout, 1) == (layout == 3 ? 2 : 1);
+            assert order.player(layout, 0) == (layout == 3 ? 2 : 1);
+            assert order.player(layout, 1) == 1;
         }
         PlayerLight leftLight = new PlayerLight();
         PlayerLight rightLight = new PlayerLight();
-        assert leftLight.next(order.slot(4, 0), 0)[8] == 1;
-        assert rightLight.next(order.slot(4, 1), 0)[8] == 1;
+        assert leftLight.next(order.player(4, 0), 0)[8] == 1;
+        assert rightLight.next(order.player(4, 1), 0)[8] == 1;
         assert leftLight.confirm(ack) == 1 && rightLight.confirm(ack) == 1;
-        assert leftLight.next(order.slot(3, 0), 500) == null;
-        assert rightLight.next(order.slot(3, 1), 500)[8] == 2;
-        assert rightLight.confirm(ack) == 2;
-        assert rightLight.next(order.slot(4, 1), 1000)[8] == 1;
-        System.out.println("OK: pair 1/1, split 1/2, solo 1, rejoin, acknowledgement and retry limit");
+        assert rightLight.next(order.player(3, 1), 500) == null;
+        assert leftLight.next(order.player(3, 0), 500)[8] == 2;
+        assert leftLight.confirm(ack) == 2;
+        assert leftLight.next(order.player(4, 0), 1000)[8] == 1;
+        System.out.println("OK: pair 1/1, right P1, left P2, solo 1, rejoin, acknowledgement and retry limit");
         Wake watch=new Wake();
         assert !watch.accept(false,false,5);
         assert watch.accept(false,true,100);
@@ -110,10 +110,8 @@ public class Checks {
         assert grip.menu==1;
         l.aux=1;r.aux=2;
         grip.update(l,r,4,5300);
-        grip.update(l,r,4,8299);
-        assert !grip.choosing() && grip.menu==0;
-        grip.update(l,r,4,8300);
-        assert grip.choosing() && grip.muted();
+        assert grip.update(l,r,4,8299)==4 && grip.menu==0;
+        assert grip.update(l,r,4,8300)==3 && grip.muted();
         PlayerLight moving = new PlayerLight();
         int[] sweep = {1,2,4,8,4,2,1};
         for (int i=0; i<sweep.length; i++) {
@@ -121,41 +119,19 @@ public class Checks {
             assert moving.confirm(ack)>0;
         }
         assert moving.next(2,1400)[8]==2;
-        l.aux=r.aux=0;
-        grip.update(l,r,4,8500);
-        l.face=48;
-        assert grip.update(l,r,4,8600)==4;
-        l.face=0;r.face=48;
-        assert grip.update(l,r,4,8800)==3;
+        assert grip.update(l,r,3,12000)==3 && grip.muted();
         Buttons single = new Buttons();
-        assert single.update(2,l,r,grip).isEmpty();
-        r.face=0;
-        grip.update(l,r,3,8900);
-        l.x=2047;l.face=1;
+        l.face=1;
+        assert single.update(1,l,r,grip).isEmpty();
+        r.aux=0;
+        assert grip.update(l,r,3,12010)==3 && grip.menu==0 && grip.muted();
+        l.aux=0;
+        assert grip.update(l,r,3,12020)==3 && !grip.muted();
+        l.x=2047;
         events=single.update(1,l,r,grip);
         assert events.contains("1,304,1,") && events.contains("3,1,-2047,");
         l.x=l.face=0;
-        for (long time : new long[]{10000,30000}) {
-            l.aux=1;r.aux=2;
-            grip.update(l,r,3,time);
-            grip.update(l,r,3,time+3000);
-            l.aux=r.aux=0;
-            grip.update(l,r,3,time+3100);
-            if (time==10000) {
-                l.face=48;
-                grip.update(l,r,3,time+3200);
-                l.face=0;
-                assert grip.update(l,r,3,time+13000)==3;
-                assert !grip.choosing();
-                grip.update(l,r,3,time+13100);
-            } else {
-                l.face=r.face=64;
-                assert grip.update(l,r,3,time+3200)==4;
-                assert grip.muted();
-            }
-        }
-        System.out.println("OK: racing, timed setup, split, rejoin, timeout, input suppression and taps");
-        l.face=r.face=0;
+        System.out.println("OK: racing, direct +/- toggle, staggered release and taps");
         right[4]=0;
         right[5]=64;
         r.read(right,false);
@@ -164,44 +140,32 @@ public class Checks {
         Buttons pad = new Buttons();
         chat.update(l,r,3,0);
         assert pad.update(2,l,r,chat).isEmpty();
-        chat.update(l,r,3,2999);
-        assert !chat.choosing();
-        chat.update(l,r,3,3000);
-        assert chat.choosing();
+        assert chat.update(l,r,3,2999)==3 && !chat.muted();
+        assert chat.update(l,r,3,3000)==4 && chat.muted();
+        assert chat.update(l,r,4,9500)==4;
         r.aux=0;
-        chat.update(l,r,3,3100);
+        assert chat.update(l,r,4,9510)==4 && !chat.muted();
         r.aux=64;
-        assert chat.update(l,r,3,3200)==3;
-        assert !chat.choosing();
+        assert chat.update(l,r,4,9600)==4;
+        assert chat.update(l,r,4,12600)==3;
         r.aux=0;
-        chat.update(l,r,3,3300);
+        assert chat.update(l,r,3,12610)==3;
         l.aux=1;r.aux=2;
-        chat.update(l,r,3,3400);
-        chat.update(l,r,3,6500);
-        assert !chat.choosing() && chat.menu==3;
+        chat.update(l,r,3,12700);
+        assert chat.update(l,r,3,15800)==3 && chat.menu==3;
         l.aux=0;r.aux=64;
         Grip pass = new Grip(true);
         pass.update(l,r,4,0);
         assert pad.update(4,l,r,pass).contains("1,306,1,");
-        pass.update(l,r,4,4000);
-        assert !pass.choosing();
+        assert pass.update(l,r,4,4000)==4 && !pass.muted();
         r.aux=0;
         assert pad.update(4,l,r,pass).contains("1,306,0,");
-        System.out.println("OK: C hold, cancel, normal +/- and game C press and release");
+        System.out.println("OK: C hold, one change per hold, normal +/- and game C press and release");
         for (int first : new int[]{1,0,1}) {
-            Buttons.Half one = first == 1 ? r : l, two = first == 1 ? l : r;
-            r.aux = 64;
-            order.update(l,r,3,0);
-            order.update(l,r,3,3000);
-            r.aux = 0;
-            order.update(l,r,3,3100);
-            one.face = 48;
-            order.update(l,r,3,3200);
-            assert order.slot(3,first)==1 && order.slot(3,1-first)==0;
-            one.face = 0;
-            two.face = 48;
-            assert order.update(l,r,3,3300)==3;
-            assert order.slot(3,first)==1 && order.slot(3,1-first)==2;
+            Buttons.Half one = first == 1 ? r : l;
+            order.playerOne = first;
+            assert order.player(3,first)==1 && order.player(3,1-first)==2;
+            assert order.motionSide(3,1)==first && order.motionSide(3,2)==1-first;
             assert order.registeredPads(3,0)==0;
             assert order.registeredPads(3,1 << first)==1;
             assert order.registeredPads(3,1 << (1-first))==3;
@@ -210,8 +174,6 @@ public class Checks {
             assert order.registeredPads(1,1)==1;
             assert order.registeredPads(4,4)==4;
             assert order.registeredPads(4,0)==0;
-            two.face = 0;
-            order.update(l,r,3,3400);
             one.face = first == 1 ? 2 : 1;
             assert new Buttons().update(order.source(3,1),l,r,order).contains("1,304,1,");
             assert new Buttons().update(order.source(3,2),l,r,order).isEmpty();
@@ -220,15 +182,19 @@ public class Checks {
         }
         System.out.println("OK: right first, left first, swap in split mode, lights and game input");
         r.aux = 64;
-        order.update(l,r,3,5000);
-        order.update(l,r,3,8000);
+        assert order.update(l,r,3,5000)==3;
         r.aux = 0;
-        order.update(l,r,3,8100);
-        l.face = 48;
-        order.update(l,r,3,8200);
-        l.face = 0;
-        assert order.update(l,r,3,18000)==3 && order.playerOne==1;
-        order.update(l,r,3,18010);
+        assert order.update(l,r,3,7999)==3 && order.playerOne==1;
+        r.aux = 64;
+        assert order.update(l,r,3,8000)==3;
+        l.ready = false;
+        assert order.update(l,r,3,11000)==3;
+        l.ready = true;
+        assert order.update(l,r,3,11100)==3;
+        r.aux = 0;
+        l.face = r.face = 48;
+        assert order.update(l,r,3,11200)==3;
+        l.face = r.face = 0;
         byte[] dock = new byte[63], loose = new byte[63];
         dock[7]=32; dock[8]=46; dock[9]=2;
         loose[7]=(byte)224; loose[8]=(byte)255; loose[9]=15;
@@ -248,12 +214,20 @@ public class Checks {
             assert order.update(l,r,3,t)==3;
         }
         l.observeGrip(dock,22050);
-        assert order.update(l,r,3,22050)==4 && !order.choosing();
-        l.observeGrip(loose,22100);
-        r.observeGrip(loose,22100);
-        assert order.update(l,r,4,22100)==4;
-        assert order.slot(4,0)==1 && order.slot(4,1)==1;
-        System.out.println("OK: order after timeout, one attached, stale signal, stable grip, removal");
+        assert order.update(l,r,3,22050)==4;
+        assert order.update(l,r,4,22060)==4;
+        r.aux=64;
+        for (int t=22070;t<=25100;t+=100) {
+            l.observeGrip(dock,t);
+            r.observeGrip(dock,t);
+            assert order.update(l,r,4,t)==4;
+        }
+        r.aux=0;
+        l.observeGrip(loose,25200);
+        r.observeGrip(loose,25200);
+        assert order.update(l,r,4,25200)==4;
+        assert order.player(4,0)==1 && order.player(4,1)==1;
+        System.out.println("OK: short hold, disconnect, one attached, stale signal, stable grip, removal");
         checkGripButtons();
         for (boolean gameC : new boolean[]{false,true}) checkShortcuts(gameC);
         for (boolean gameC : new boolean[]{false,true}) {
@@ -290,8 +264,7 @@ public class Checks {
         assert normal.shortcuts.events(l,r,true,false).equals("1,257,1,");
         assert input.update(4,l,r,normal).isEmpty();
         normal.update(l,r,4,0);
-        normal.update(l,r,4,3100);
-        assert !normal.choosing();
+        assert normal.update(l,r,4,3100)==4 && !normal.muted();
         assert input.update(4,l,r,game).isEmpty();
         r.aux=4;
         assert input.update(4,l,r,game).equals("1,318,1,");
@@ -352,8 +325,7 @@ public class Checks {
         assert grip.update(l,r,layout,4040,true) == layout;
         assert !grip.muted();
         grip.update(l,r,layout,4050);
-        grip.update(l,r,layout,8050);
-        assert !grip.choosing();
+        assert grip.update(l,r,layout,8050)==layout && !grip.muted();
         l.aux = r.aux = 0;
         grip.update(l,r,layout,8060);
         // Releasing a button after leaving the tester must not navigate.

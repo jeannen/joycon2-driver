@@ -1,35 +1,31 @@
-// This file contains the timed Joy-Con layout picker and game input rules.
+// This file contains the Joy-Con layout shortcut and game input rules.
 package dev.joycon2.driver;
 
 final class Grip {
     static final int BOTH = 3, PAIR = 4;
-    private long heldSince = -1, deadline;
+    static final int DEFAULT_PLAYER_ONE = 1; // Right Joy-Con
+    private long heldSince = -1;
     private long pendingSince;
     private int pending;
-    private boolean waitRelease, swallowMenu, armed;
+    private boolean waitRelease, swallowMenu;
     private boolean leavingTest;
     final boolean gameC;
     boolean sidewaysShoulders;
     final Shortcuts shortcuts = new Shortcuts();
-    int rails, menu, playerOne;
+    int menu;
+    int playerOne = DEFAULT_PLAYER_ONE;
 
     Grip(boolean gameC) {
         this.gameC = gameC;
     }
 
-    boolean choosing() { return deadline != 0; }
-    boolean muted() { return choosing() || waitRelease; }
-
-    int slot(int layout, int side) {
-        if (choosing()) return (rails & (1 << side)) == 0 ? 0 : 1;
-        return player(layout, side);
-    }
+    boolean muted() { return waitRelease; }
 
     int player(int layout, int side) {
         return layout == BOTH && side != playerOne ? 2 : 1;
     }
 
-    // The pair uses the right sensor. In split play the player follows the join order.
+    // A pair uses the right sensor. Each sideways player uses their own sensor.
     int motionSide(int layout, int pad) {
         return pad == PAIR ? 1 : source(layout, pad)-1;
     }
@@ -59,11 +55,11 @@ final class Grip {
         boolean chat = !gameC && r.chat();
         boolean released = !chat && (l.aux & 1) == 0 && (r.aux & 2) == 0 && ((l.face | r.face) & 112) == 0;
         menu = 0;
-        // Keep sending game inputs in the tester, but do not start or finish a player selection.
+        // A hold in the tester must not change the layout.
         if (testing) {
-            deadline = rails = pending = 0;
+            pending = 0;
             heldSince = -1;
-            waitRelease = swallowMenu = armed = false;
+            waitRelease = swallowMenu = false;
             leavingTest = !released;
             menu = pressed;
             return layout;
@@ -72,24 +68,10 @@ final class Grip {
             leavingTest = !released;
             return layout;
         }
-        if (layout != PAIR && both && l.inGrip(time) && r.inGrip(time)) return finish(PAIR);
-        if (choosing()) {
-            if (!both || time >= deadline) return finish(layout);
-            if (!armed) {
-                armed = released;
-                return layout;
-            }
-            if (chat) return finish(layout);
-            if (l.shoulder() && r.shoulder()) return finish(PAIR);
-            if (rails == 0 && sides != 0) rails = l.rail() ? 1 : 2;
-            if ((rails | sides) == BOTH) {
-                playerOne = rails - 1;
-                return finish(BOTH);
-            }
-            return layout;
-        }
+        boolean docked = both && l.inGrip(time) && r.inGrip(time);
+        if (docked && layout != PAIR) return finish(PAIR);
         if (waitRelease) {
-            waitRelease = !released;
+            waitRelease = layout == 1 || layout == 2 ? sides != 0 : (gameC ? pressed != 0 : chat);
             return layout;
         }
         // A lone half waiting for its partner can still start sideways play.
@@ -99,9 +81,7 @@ final class Grip {
             pending = 0;
             if (heldSince < 0) heldSince = time;
             if (time - heldSince >= 3000) {
-                deadline = time + 10000;
-                armed = false;
-                heldSince = -1;
+                return finish(layout == PAIR && !docked ? BOTH : PAIR);
             }
             return layout;
         }
@@ -125,8 +105,7 @@ final class Grip {
     }
 
     private int finish(int layout) {
-        deadline = 0;
-        rails = pending = 0;
+        pending = 0;
         heldSince = -1;
         swallowMenu = false;
         waitRelease = true;
