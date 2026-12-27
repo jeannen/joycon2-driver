@@ -16,7 +16,13 @@ Only the debug build has **Test reconnect**. It lets you test a button wake or c
 
 **Connect during play.** Android may announce the same controller twice, first with buttons and then with sensors. Peanuts 0.2.3 [records a failed sensor lookup](https://github.com/igawa6/peanuts-native/blob/v0.2.3-2/app/src/main/java/dev/peanuts/app/PadMotion.java#L54-L65) as `pads.put(deviceId, null)`. The [optional emulator patch](../patches/peanuts/) retries on a device change. It is separate from the driver.
 
-[Session.java](../android/Session.java#L262) checks `window==MotionWindow.GAME && combined.motion` before forwarding samples. The controller profile and library licenses are in [assets](../assets/NOTICE.txt). See the [hardware test results](technical/release.md) for the limits of the offline trial.
+[Session.java](../android/Session.java#L262) checks `window==MotionWindow.GAME && combined.motion` before forwarding samples. The controller profile and library licenses are in [assets](../assets/NOTICE.txt). See the [hardware test results](technical/release.md) for the offline restart test.
+
+### Offline motion on firmware 377
+
+[OfflineSetup](../android/OfflineSetup.java) exports a single line because the Thor runs each line independently. It checks the current APK hash before reading the [installer](../assets/offline-install.sh). The installer refuses to replace another startup task. The task uses a fixed, read-only copy and verifies its hash at each boot. App updates cannot substitute their own startup code. The [remover](../assets/offline-remove.sh) checks the file identity before deleting the task.
+
+[OfflineMotion](../android/OfflineMotion.java) drops administrator access, checks the original app data directory and accepts connections from the driver user only. The driver checks the helper's user and group. A connection must request a controller before the helper starts one. Both transports use the same 21-byte input format. Keep version 1 compatible across updates. A new helper requires removal and setup again.
 
 ## References
 
