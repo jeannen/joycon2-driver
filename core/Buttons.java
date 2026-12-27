@@ -72,11 +72,13 @@ final class Buttons {
         int axis = KEYS.length + side*2;
         current[axis] = current[axis+1] = 0;
     }
-    void single(Half h,boolean left){
+    void single(Half h,boolean left,boolean sidewaysShoulders){
         if(left) face(h.face,0,3,2,1); else face(h.face,1,3,0,2);
         current[4]=bit(h.face,5); current[5]=bit(h.face,4);
-        current[6]=bit(h.face,6);
-        current[7]=bit(h.face,7);
+        if (sidewaysShoulders) {
+            current[6]=bit(h.face,6);
+            current[7]=bit(h.face,7);
+        }
         current[10]=bit(h.aux,left?3:2);
         current[KEYS.length]=left?h.y:-h.y;
         current[KEYS.length+1]=left?-h.x:h.x;
@@ -94,7 +96,7 @@ final class Buttons {
                 current[8]=bit(grip.menu,0);
                 current[9]=bit(grip.menu,1);
             } else {
-                single(mode==1?l:r,mode==1);
+                single(mode==1?l:r,mode==1,grip.sidewaysShoulders);
                 current[9]=bit(grip.menu,mode==1?0:1);
             }
         }

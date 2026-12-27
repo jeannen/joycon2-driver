@@ -2,6 +2,7 @@
 package dev.joycon2.driver;
 public class Checks {
     public static void main(String[] a){
+        checkSidewaysShoulders();
         TesterHold hold = new TesterHold();
         hold.update(1,true,500);
         hold.update(1,true,850);
@@ -304,6 +305,30 @@ public class Checks {
         assert normal.shortcuts.events(l,r,true,false).equals("1,256,0,");
         System.out.println("OK: grip command, retries, reattach, GL, GR, C, right stick overlap and detach");
     }
+    static void checkSidewaysShoulders() {
+        for (int side : new int[]{1, 2}) {
+            Buttons pad = new Buttons();
+            Grip grip = new Grip(false);
+            Buttons.Half left = new Buttons.Half(), right = new Buttons.Half();
+            Buttons.Half half = side == 1 ? left : right;
+            half.face = 0xc0;
+            assert pad.update(side, left, right, grip).isEmpty();
+            half.face |= 0x20;
+            assert pad.update(side, left, right, grip).equals("1,310,1,");
+            half.face |= 0x10;
+            assert pad.update(side, left, right, grip).equals("1,311,1,");
+            grip.sidewaysShoulders = true;
+            assert pad.update(side, left, right, grip).equals("1,312,1,1,313,1,");
+            grip.sidewaysShoulders = false;
+            assert pad.update(side, left, right, grip).equals("1,312,0,1,313,0,");
+            half.face = 0;
+            assert pad.update(side, left, right, grip).equals("1,310,0,1,311,0,");
+            left.face = right.face = 0xc0;
+            assert pad.update(Grip.PAIR, left, right, grip).equals("1,310,1,1,311,1,1,312,1,1,313,1,");
+        }
+        System.out.println("OK: sideways SL/SR, optional shoulders, held releases and paired controls");
+    }
+
     static void checkTester(boolean gameC, int layout) {
         Grip grip = new Grip(gameC);
         Shortcuts keys = grip.shortcuts;

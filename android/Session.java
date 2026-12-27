@@ -180,6 +180,7 @@ final class Session implements AutoCloseable {
             grip.playerOne = playerOne;
             show();
         }
+        grip.sidewaysShoulders = prefs.getBoolean("sidewaysShoulders", false);
         boolean wasChoosing = grip.choosing();
         int previousRails = grip.rails;
         int previousFirst = grip.playerOne;

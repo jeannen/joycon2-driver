@@ -9,6 +9,7 @@ final class Grip {
     private boolean waitRelease, swallowMenu, armed;
     private boolean leavingTest;
     final boolean gameC;
+    boolean sidewaysShoulders;
     final Shortcuts shortcuts = new Shortcuts();
     int rails, menu, playerOne;
 

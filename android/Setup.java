@@ -191,6 +191,11 @@ public final class Setup extends Activity {
                     else start();
                 });
                 cValue = row("C button","",() -> open(Page.C_BUTTON));
+                boolean shoulders = prefs.getBoolean("sidewaysShoulders", false);
+                row("L, ZL, R and ZR when sideways", shoulders ? "On" : "Off", () -> {
+                    prefs.edit().putBoolean("sidewaysShoulders", !shoulders).apply();
+                    open(Page.SETTINGS);
+                });
                 row("Motion and vibration",null,() -> open(Page.MOTION));
                 row("Mouse",null,() -> open(Page.MOUSE));
                 if (EdenService.supported()) row("Player 1 in Eden",null,() -> open(Page.EDEN));
@@ -248,6 +253,7 @@ public final class Setup extends Activity {
                 detail("Choose the number of players","Hold "+(gameC()?"− and + together":"C")+" for 3 seconds, then release. You have 10 seconds to choose.");
                 detail("One player","Press L and R together or attach both Joy-Cons to the charging grip.");
                 detail("Two players","Press SL and SR together on each Joy-Con. The first Joy-Con becomes Player 1.");
+                detail("Sideways controls","Use SL and SR. To use L, ZL, R and ZR too, turn them on in Settings.");
                 break;
             case SHORTCUTS:
                 title.setText("Button shortcuts");
