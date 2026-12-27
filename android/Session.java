@@ -34,6 +34,8 @@ final class Session implements AutoCloseable {
     private boolean motionEnabled, interactive;
     private int mouseOwner = -1;
     volatile long testUntil;
+    private static final int SWITCH_PULSE_MS = 120;
+    private long switchPulseUntil;
     private static final Object VIBRATION = new Object();
     private long nextVibration = Long.MAX_VALUE;
 
@@ -279,19 +281,26 @@ final class Session implements AutoCloseable {
             String events = pads[i].map.update(source, l, r, grip);
             pads[i].send(events);
         }
+        if (grip.switchedByShortcut) {
+            nextVibration = now();
+            switchPulseUntil = nextVibration + SWITCH_PULSE_MS;
+        }
     }
     private void updateVibration(long time) {
         boolean feedback = prefs.getBoolean("rumble", true);
         boolean enhanced = prefs.getBoolean("enhancedRumble", true);
         int fallback = prefs.getInt("fallbackStrength", Rumble.DEFAULT_FALLBACK_PERCENT);
         boolean test = Setup.visible && time < testUntil;
+        boolean pulse = feedback && time < switchPulseUntil;
         nextVibration = test ? testUntil : Long.MAX_VALUE;
+        if (pulse) nextVibration = Math.min(nextVibration, switchPulseUntil);
         for (Reader reader : readers) {
             if (reader == null || reader.ended || !halves[reader.index].ready) continue;
             int player = selected == Grip.PAIR ? Grip.PAIR : grip.player(selected, reader.index);
             boolean assigned = active == Grip.PAIR || (active & (1 << reader.index)) != 0;
             int levels = 0;
-            if (test) levels = Rumble.ON_WITHOUT_LEVEL;
+            // Both halves acknowledge the switch even while Android registers the new pads.
+            if (test || pulse) levels = Rumble.ON_WITHOUT_LEVEL;
             else if (feedback && assigned) {
                 CombinedPad motionPad = motionLink.get(player);
                 if (motionPad != null) levels = motionPad.rumble.levels;

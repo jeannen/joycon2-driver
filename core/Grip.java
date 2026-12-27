@@ -11,6 +11,7 @@ final class Grip {
     private boolean leavingTest;
     final boolean gameC;
     boolean sidewaysShoulders;
+    boolean switchedByShortcut;
     final Shortcuts shortcuts = new Shortcuts();
     int menu;
     int playerOne = DEFAULT_PLAYER_ONE;
@@ -48,6 +49,7 @@ final class Grip {
     }
 
     int update(Buttons.Half l, Buttons.Half r, int layout, long time, boolean testing) {
+        switchedByShortcut = false;
         boolean both = l.ready && r.ready;
         int pressed = shortcuts.update(l, r, layout, testing || muted(), gameC, time);
         if (shortcuts.screenshot) pending = 0;
@@ -81,7 +83,9 @@ final class Grip {
             pending = 0;
             if (heldSince < 0) heldSince = time;
             if (time - heldSince >= 3000) {
-                return finish(layout == PAIR && !docked ? BOTH : PAIR);
+                int nextLayout = layout == PAIR && !docked ? BOTH : PAIR;
+                switchedByShortcut = layout != nextLayout;
+                return finish(nextLayout);
             }
             return layout;
         }

@@ -111,7 +111,7 @@ public class Checks {
         l.aux=1;r.aux=2;
         grip.update(l,r,4,5300);
         assert grip.update(l,r,4,8299)==4 && grip.menu==0;
-        assert grip.update(l,r,4,8300)==3 && grip.muted();
+        assert grip.update(l,r,4,8300)==3 && grip.muted() && grip.switchedByShortcut;
         PlayerLight moving = new PlayerLight();
         int[] sweep = {1,2,4,8,4,2,1};
         for (int i=0; i<sweep.length; i++) {
@@ -141,13 +141,15 @@ public class Checks {
         chat.update(l,r,3,0);
         assert pad.update(2,l,r,chat).isEmpty();
         assert chat.update(l,r,3,2999)==3 && !chat.muted();
-        assert chat.update(l,r,3,3000)==4 && chat.muted();
-        assert chat.update(l,r,4,9500)==4;
+        assert !chat.switchedByShortcut;
+        assert chat.update(l,r,3,3000)==4 && chat.muted() && chat.switchedByShortcut;
+        assert chat.update(l,r,4,3001)==4 && !chat.switchedByShortcut;
+        assert chat.update(l,r,4,9500)==4 && !chat.switchedByShortcut;
         r.aux=0;
         assert chat.update(l,r,4,9510)==4 && !chat.muted();
         r.aux=64;
         assert chat.update(l,r,4,9600)==4;
-        assert chat.update(l,r,4,12600)==3;
+        assert chat.update(l,r,4,12600)==3 && chat.switchedByShortcut;
         r.aux=0;
         assert chat.update(l,r,3,12610)==3;
         l.aux=1;r.aux=2;
@@ -214,13 +216,13 @@ public class Checks {
             assert order.update(l,r,3,t)==3;
         }
         l.observeGrip(dock,22050);
-        assert order.update(l,r,3,22050)==4;
+        assert order.update(l,r,3,22050)==4 && !order.switchedByShortcut;
         assert order.update(l,r,4,22060)==4;
         r.aux=64;
         for (int t=22070;t<=25100;t+=100) {
             l.observeGrip(dock,t);
             r.observeGrip(dock,t);
-            assert order.update(l,r,4,t)==4;
+            assert order.update(l,r,4,t)==4 && !order.switchedByShortcut;
         }
         r.aux=0;
         l.observeGrip(loose,25200);
@@ -322,7 +324,7 @@ public class Checks {
         l.aux = gameC ? 1 : 0;
         r.aux = gameC ? 2 : 64;
         grip.update(l,r,layout,40,true);
-        assert grip.update(l,r,layout,4040,true) == layout;
+        assert grip.update(l,r,layout,4040,true) == layout && !grip.switchedByShortcut;
         assert !grip.muted();
         grip.update(l,r,layout,4050);
         assert grip.update(l,r,layout,8050)==layout && !grip.muted();
