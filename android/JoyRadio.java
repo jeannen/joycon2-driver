@@ -219,21 +219,24 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         catch (IOException ignored) { /* Retry after the pending light or grip write. */ }
     }
     private boolean confirmedWrite;
-    synchronized void vibrate(boolean on, long time) {
-        if (motor == null || closed || pairing) return;
-        byte[] packet = rumble.request(on, time);
-        if (packet == null) return;
+    synchronized long vibrate(int levels, int fallbackPercent, long time) {
+        if (motor == null || closed || pairing) return Long.MAX_VALUE;
+        byte[] packet = rumble.request(levels, fallbackPercent, time);
+        if (packet == null) return rumble.refreshAt();
         try {
             if (gatt.writeCharacteristic(motor,packet,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0) {
-                rumble.sent(on,time);
-                if (!confirmedWrite && on) {
+                rumble.sent(time);
+                if (!confirmedWrite && levels != 0) {
                     confirmedWrite = true;
                     log("First vibration write accepted on side " + index);
                 }
+                return rumble.refreshAt();
             }
+            return time + 8;
         } catch (RuntimeException e) {
             motor = null;
             log("Vibration unavailable on side " + index);
+            return Long.MAX_VALUE;
         }
     }
     byte[] report() throws Exception {

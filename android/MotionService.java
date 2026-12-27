@@ -11,34 +11,74 @@ import org.json.*;
 
 final class MotionService {
     static final class Connection {
+        private final CombinedPad[] pads = new CombinedPad[5];
+        final MotionStartup startup = new MotionStartup();
         private long next;
-        private CombinedPad pending;
+        private int wanted, ready;
+        private int refused;
+        private boolean pairedOnly;
 
-        CombinedPad connect(long time) {
-            if (time < next || !EdenService.supported()) return null;
-            next = time + 250;
-            if (pending == null || !pending.live) pending = CombinedPad.startOffline();
-            if (pending == null || !pending.ready || !CombinedPad.hasSensors()) return null;
-            CombinedPad result = pending;
-            pending = null;
-            return result;
+        CombinedPad get(int mode) {
+            return (ready & mode) != 0 ? pads[mode] : null;
         }
 
-        void close() {
-            if (pending != null) pending.close();
-            pending = null;
-            next = 0;
+        private void drop(int mode) {
+            if (pads[mode] != null) pads[mode].close();
+            pads[mode] = null;
+            ready &= ~mode;
         }
+
+        void update(MotionWindow window, int desired, long time) {
+            int modes = window.slots(desired, wanted);
+            if (pairedOnly && desired == Grip.PAIR) modes = Grip.PAIR;
+            if (modes != wanted) {
+                for (int i=1; i<=Grip.PAIR; i*=2) if ((modes & i)==0) drop(i);
+                refused = 0;
+                wanted = modes;
+                next = 0;
+                startup.update(false,false,time);
+            }
+            if (wanted == 0 || startup.failed()) return;
+            for (int i=1; i<=Grip.PAIR; i*=2) {
+                if (pads[i] != null && !pads[i].live) {
+                    // A paired-only helper closes an unsupported split request.
+                    if (i != Grip.PAIR && !pads[i].ready && ++refused >= 3) {
+                        if (i == 1) pairedOnly = true;
+                        if (desired == Grip.PAIR && pairedOnly) {
+                            drop(i);
+                            return; // Use the old pair request on the next report.
+                        }
+                        startup.fallback();
+                    }
+                    drop(i);
+                }
+            }
+            if (!startup.failed()) startup.update(true,ready == wanted,time);
+            if (startup.failed()) {
+                for (int i=1; i<=Grip.PAIR; i*=2) drop(i);
+                return;
+            }
+            if (!startup.preparing() || time < next || !EdenService.supported()) return;
+            next = time + 100;
+            // Register in player order, even when the right half joined first.
+            for (int i=1; i<=Grip.PAIR; i*=2) {
+                if ((wanted & i)==0 || (ready & i)!=0) continue;
+                if (pads[i]==null) pads[i] = CombinedPad.startOffline(i);
+                if (pads[i]==null || !pads[i].ready || !CombinedPad.hasSensors(i)) return;
+                ready |= i;
+            }
+            startup.update(true,true,time);
+        }
+
+        void close() { update(MotionWindow.OTHER, 0, 0); }
     }
 
-    static final String NAME=CombinedPad.NAME;
-    static volatile OutputStream reply;
-    static volatile boolean motion;
-    static synchronized void signal(int state){
-        if(state<2) motion=state==1;
-        try{ if(reply!=null)reply.write(state); }catch(IOException ignored){}
-    }
-    static void watchRumble(InputStream feedback){
+    private final int mode;
+    private OutputStream reply;
+
+    MotionService(int mode) { this.mode = mode; }
+
+    void watchRumble(InputStream feedback){
         try {
             StringBuilder event = new StringBuilder();
             for(int c; (c=feedback.read())!=-1;) {
@@ -47,15 +87,18 @@ final class MotionService {
                 if(c!='}')continue;
                 try{
                     JSONArray a=new JSONObject(event.toString()).getJSONArray("reportData");
-                    if(a.optInt(0)==2 && (a.optInt(1)&1)!=0)signal((a.optInt(3)|a.optInt(4))==0?2:3);
+                    if (a.length() < 5 || a.optInt(0) != 2 || (a.optInt(1) & 1) == 0) continue;
+                    synchronized (this) {
+                        if (reply != null) MotionRumble.write(reply, a.getInt(4), a.getInt(3));
+                    }
                 }catch(JSONException ignored){}
             }
         }catch(IOException ignored){}
     }
-    static boolean complete(){
+    private boolean complete(){
         for(int id:InputDevice.getDeviceIds()){
             InputDevice d=InputDevice.getDevice(id);
-            if(d!=null && NAME.equals(d.getName()) && d.supportsSource(InputDevice.SOURCE_GAMEPAD)
+            if(d!=null && CombinedPad.matches(d,mode) && d.supportsSource(InputDevice.SOURCE_GAMEPAD)
                 && d.supportsSource(InputDevice.SOURCE_SENSOR) && d.getVibrator().hasVibrator()){
                 for(int axis:new int[]{0,1,11,14})if(d.getMotionRange(axis,InputDevice.SOURCE_JOYSTICK)==null)return false;
                 return true;
@@ -63,13 +106,13 @@ final class MotionService {
         }
         return false;
     }
-    static void stream(LocalSocket socket,PrintStream pipe)throws Exception{
+    void stream(LocalSocket socket,PrintStream pipe)throws Exception{
         socket.setSoTimeout(4000);
         DataInputStream input=new DataInputStream(socket.getInputStream());
-        synchronized(MotionService.class){
+        synchronized(this){
             reply=socket.getOutputStream();
             reply.write(42);
-            signal(motion?1:0);
+            reply.write(1);
         }
         byte[] state=new byte[21], packet=new byte[64];
         packet[33]=packet[37]=(byte)128;
@@ -89,11 +132,28 @@ final class MotionService {
             if(pipe.checkError())throw new IOException("HID ended");
         }
     }
-    static void register(PrintStream pipe, InputStream profile) throws Exception {
+    void register(PrintStream pipe, InputStream profile) throws Exception {
+        StringBuilder text = new StringBuilder();
         try (BufferedReader setup = new BufferedReader(new InputStreamReader(profile))) {
-            for (String line; (line = setup.readLine()) != null;)
-                pipe.println(line.contains("\"name\"") ? "  \"name\": \""+NAME+"\"," : line);
+            for (String line; (line = setup.readLine()) != null;) text.append(line);
         }
+        JSONObject device = new JSONObject(text.toString());
+        device.put("name", CombinedPad.name(mode));
+        if (mode != Grip.PAIR) {
+            // Use distinct local HID addresses so the two controllers can coexist.
+            JSONArray features = device.getJSONArray("feature_reports");
+            boolean assigned = false;
+            for (int i=0; i<features.length(); i++) {
+                JSONObject feature = features.getJSONObject(i);
+                if (feature.getInt("id") != 9) continue;
+                JSONArray data = feature.getJSONArray("data");
+                data.put(1,mode);
+                data.put(6,2);
+                assigned = true;
+            }
+            if (!assigned) throw new IOException("Missing controller identity");
+        }
+        pipe.println(device);
         for (int i=0; i<40 && !complete(); i++) Thread.sleep(50);
         if (!complete()) throw new IOException("Cannot combine sensors and sticks");
     }

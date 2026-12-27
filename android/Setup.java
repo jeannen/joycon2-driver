@@ -17,7 +17,8 @@ public final class Setup extends Activity {
     private static final int AQUA=0xff55f5dd, LINE=0xff707070;
     private static final int MATCH=-1, WRAP=-2;
     private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
-    private enum Page { WELCOME, GYRO, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, MOTION, MOUSE }
+    private enum Page { WELCOME, GYRO, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, MOTION, STRENGTH, MOUSE }
+    private static final int[] STRENGTHS = {25, 50, 75, 100};
     private TextView gyro;
     private Page motionParent = Page.MOTION;
     private boolean inSettings;
@@ -191,6 +192,11 @@ public final class Setup extends Activity {
                     else start();
                 });
                 cValue = row("C button","",() -> open(Page.C_BUTTON));
+                boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
+                row("Player 1 when sideways", rightFirst ? "Right" : "Left", () -> {
+                    prefs.edit().putInt("sidewaysPlayerOne", rightFirst ? 0 : 1).apply();
+                    open(Page.SETTINGS);
+                });
                 boolean shoulders = prefs.getBoolean("sidewaysShoulders", false);
                 row("L, ZL, R and ZR when sideways", shoulders ? "On" : "Off", () -> {
                     prefs.edit().putBoolean("sidewaysShoulders", !shoulders).apply();
@@ -209,14 +215,28 @@ public final class Setup extends Activity {
                 boolean vibration = prefs.getBoolean("rumble",true);
                 row("Game vibration",vibration ? "On" : "Off",() -> {
                     prefs.edit().putBoolean("rumble",!vibration).apply();
+                    Session.feedbackChanged();
                     open(Page.MOTION);
                 });
-                row("Test vibration","",() -> {
-                    Session s = Bridge.current.get();
-                    if (s == null || (s.connected.get(0) == null && s.connected.get(1) == null))
-                        Toast.makeText(this,"Connect a Joy-Con first.",Toast.LENGTH_SHORT).show();
-                    else s.testUntil = JoyRadio.now()+250;
+                boolean enhanced = prefs.getBoolean("enhancedRumble", true);
+                row("Vibration style", enhanced ? "Enhanced" : "Original", () -> {
+                    prefs.edit().putBoolean("enhancedRumble", !enhanced).apply();
+                    Session.feedbackChanged();
+                    open(Page.MOTION);
                 });
+                row("Default strength", fallbackStrength() + "%", () -> open(Page.STRENGTH));
+                row("Test vibration","",this::testVibration);
+                break;
+            case STRENGTH:
+                title.setText("Default strength");
+                detail("", "Only for games that send on or off. Select a level to try it.");
+                for (int level : STRENGTHS) {
+                    row(level + "%", fallbackStrength() == level ? "✓" : "", () -> {
+                        prefs.edit().putInt("fallbackStrength", level).apply();
+                        open(Page.STRENGTH);
+                        testVibration();
+                    });
+                }
                 break;
             case MOUSE:
                 title.setText("Mouse");
@@ -250,9 +270,9 @@ public final class Setup extends Activity {
                 break;
             case PLAYERS:
                 title.setText("One or two players");
-                detail("Choose the number of players","Hold "+(gameC()?"− and + together":"C")+" for 3 seconds, then release. You have 10 seconds to choose.");
-                detail("One player","Press L and R together or attach both Joy-Cons to the charging grip.");
-                detail("Two players","Press SL and SR together on each Joy-Con. The first Joy-Con becomes Player 1.");
+                detail("Switch between one and two players","Hold "+(gameC()?"− and + together":"C")+" for 3 seconds. Release when the player lights change.");
+                detail("Player lights","Both lights show 1 when you play as a pair. In two-player mode, one shows 1 and the other shows 2. Swap them in Settings under Player 1 when sideways.");
+                detail("Charging grip","Attach both Joy-Cons to play as one controller.");
                 detail("Sideways controls","Use SL and SR. To use L, ZL, R and ZR too, turn them on in Settings.");
                 break;
             case SHORTCUTS:
@@ -265,9 +285,9 @@ public final class Setup extends Activity {
             case C_BUTTON:
                 title.setText("C button");
                 detail("","What should C do?");
-                row("Choose one or two players",gameC()?"":"✓",() -> chooseC(false));
+                row("Switch between one and two players",gameC()?"":"✓",() -> chooseC(false));
                 row("Use in games",gameC()?"✓":"",() -> chooseC(true));
-                detail("","If you use C in games, hold − and + together for 3 seconds to choose one or two players.");
+                detail("","If you use C in games, hold − and + together for 3 seconds to switch between one and two players.");
                 break;
             case STOP:
                 title.setText("Turn off the driver?");
@@ -284,7 +304,7 @@ public final class Setup extends Activity {
                 Bridge.shortcut = null;
                 key = detail("Buttons","Press a button");
                 stick = detail("Sticks","Move a stick");
-                gyro = detail("Right Joy-Con","Move the Joy-Con to test the gyro.");
+                gyro = detail("Gyro","Move either Joy-Con.");
                 key.setTextColor(AQUA);
                 stick.setTextColor(AQUA);
                 detail("","Joy-Con shortcuts are off here. Hold B for 3 seconds to go back.");
@@ -299,10 +319,27 @@ public final class Setup extends Activity {
             select.setVisibility(View.VISIBLE);
             int initial = cursor[page.ordinal()];
             if (page == Page.C_BUTTON) initial = gameC() ? 1 : 0;
+            if (page == Page.STRENGTH) {
+                for (int i = 0; i < STRENGTHS.length; i++) if (STRENGTHS[i] == fallbackStrength()) initial = i;
+            }
             if (page == Page.STOP) initial = 0;
             focus(initial);
         }
         render();
+    }
+
+    private int fallbackStrength() {
+        return prefs.getInt("fallbackStrength", Rumble.DEFAULT_FALLBACK_PERCENT);
+    }
+
+    private void testVibration() {
+        Session session = Bridge.current.get();
+        if (session == null || (session.connected.get(0) == null && session.connected.get(1) == null))
+            Toast.makeText(this,"Connect a Joy-Con first.",Toast.LENGTH_SHORT).show();
+        else {
+            session.testUntil = JoyRadio.now()+250;
+            Session.feedbackChanged();
+        }
     }
 
     private void finishWelcome() {
@@ -331,7 +368,7 @@ public final class Setup extends Activity {
         if (!EdenService.connected()) {
             detail("Allow game detection","In Accessibility, turn on Joy-Con 2 Driver · Peanuts and Eden. Then come back here.");
             row("Open Accessibility",null,() -> openSettings(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-            detail("","This lets the driver see when Peanuts is open. It also lets the driver switch Player 1 in Eden.");
+            detail("","This lets the driver detect Peanuts and Banana Native games and switch Player 1 in Eden.");
         } else if (!available) {
             detail("One-time setup","The Thor starts motion controls after each restart. This requires administrator access at startup. The helper gives it up before reading your controls.");
             row("Enable motion controls",null,() -> OfflineSetup.save(this,true));
@@ -341,7 +378,7 @@ public final class Setup extends Activity {
                 prefs.edit().putBoolean("peanutsMotion",!enabled).apply();
                 open(Page.GYRO);
             });
-            detail("Aim in Peanuts","Connect both Joy-Cons at Home. Wait for both Player 1 lights, then start the game. Press L + R on the Players screen.");
+            detail("Peanuts and Banana Native","Use the right Joy-Con to aim when playing as a pair. For two players, separate the controllers at Home before starting the game.");
         }
         if (available || prefs.getBoolean("motionSetupSaved",false))
             row("Remove motion setup",null,() -> OfflineSetup.confirmRemoval(this));
@@ -429,6 +466,9 @@ public final class Setup extends Activity {
                 if (isTaskRoot()) finishAndRemoveTask();
                 else finish();
                 break;
+            case STRENGTH:
+                open(Page.MOTION);
+                break;
             case C_BUTTON:
             case MOTION:
             case MOUSE:
@@ -462,7 +502,7 @@ public final class Setup extends Activity {
             if (session.connected.get(1) != null) sides |= 2;
         }
         int layout = session == null ? 0 : session.active;
-        boolean rightFirst = prefs.getInt("playerOne",0) == 1;
+        boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
         picture.update(sides,layout,rightFirst);
         String heading = Bridge.heading;
         String help = Bridge.hint;
@@ -473,7 +513,7 @@ public final class Setup extends Activity {
             help = "Turn on Bluetooth. Select Connect Joy-Cons and allow Nearby devices.";
         }
         if (page == Page.GYRO) {
-            heading = "Aim with the right Joy-Con";
+            heading = "Motion controls";
             help = "Motion is optional. You can use the buttons and sticks without it.";
         }
         caption.setText(heading);
@@ -486,8 +526,11 @@ public final class Setup extends Activity {
         }
         if (page == Page.WELCOME)
             connectValue.setText(sides == 3 ? "Connected" : Bridge.running ? "Listening" : "Start");
-        if (page == Page.TEST)
-            gyro.setText((sides & 2) == 0 ? "Disconnected" : "Gyro   " + session.motionSpeed + "°/s");
+        if (page == Page.TEST) {
+            String left = (sides & 1) == 0 ? "—" : session.leftSpeed+"°/s";
+            String right = (sides & 2) == 0 ? "—" : session.rightSpeed+"°/s";
+            gyro.setText("Left  "+left+"     Right  "+right);
+        }
         if (page == Page.TEST && Bridge.shortcut != null) {
             key.setText(Bridge.shortcut);
             Bridge.shortcut = null;
@@ -651,7 +694,9 @@ public final class Setup extends Activity {
             return true;
         }
         String source = name.substring(Pad.PREFIX.length());
-        if (source.equals("Pair") || CombinedPad.NAME.equals(name)) {
+        if (source.startsWith("P1 ")) source = "P1";
+        if (source.startsWith("P2 ")) source = "P2";
+        if (source.equals("Pair") || name.startsWith(CombinedPad.NAME)) {
             int hat = hatX + 3*hatY;
             if (hat != lastHat) {
                 String arrow = hatY < 0 ? "↑" : hatY > 0 ? "↓" : hatX < 0 ? "←" : "→";
@@ -664,7 +709,7 @@ public final class Setup extends Activity {
             stick.setText(axes("Left",x,y)+"\n"+axes("Right",rx,ry));
         } else {
             int side = prefs.getInt("layout",4);
-            boolean left = side == 1 || (side == Grip.BOTH && source.equals("P1") == (prefs.getInt("playerOne",0)==0));
+            boolean left = side == 1 || (side == Grip.BOTH && source.equals("P1") == (Session.sidewaysPlayerOne(prefs) == 0));
             picture.moveStick(left ? 0 : 1,left ? -y : y,left ? x : -x);
             stick.setText(axes(source,x,y));
         }

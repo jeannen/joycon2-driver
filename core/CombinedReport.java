@@ -10,6 +10,32 @@ final class CombinedReport {
     private static final int[] HAT = {7,0,1,6,8,2,5,4,3};
 
     byte[] update(int[] v, byte[] motion) {
+        return update(v, motion, Grip.PAIR);
+    }
+
+    // Both motion sensors use the same physical orientation. The buttons use screen Y.
+    private static int value(byte[] frame, int offset, int axis, int source) {
+        int rawAxis = source == Grip.PAIR || axis == 2 ? axis : 1-axis;
+        int v = (short)Protocol.word(frame, offset+2*rawAxis);
+        if ((source == 1 && axis == 0) || (source == 2 && axis == 1)) return -v;
+        return v;
+    }
+
+    private int lastSource;
+    private boolean sampled;
+
+    boolean clearMotion() {
+        if (!sampled) return false;
+        java.util.Arrays.fill(data.array(),9,21,(byte)0);
+        sampled=false;
+        return true;
+    }
+
+    byte[] update(int[] v, byte[] motion, int source) {
+        if (lastSource != source) {
+            clearMotion();
+            lastSource = source;
+        }
         int axis=Buttons.KEYS.length;
         for(int i=0; i<4; i++) data.put(i,(byte)stick(v[axis+i]));
         data.put(4,(byte)(v[6]*255));
@@ -20,9 +46,10 @@ final class CombinedReport {
         for(int i=0;i<8;i++) buttons|=v[i+4]<<i;
         data.put(7,(byte)buttons);
         data.put(8,(byte)0);
+        if (motion!=null) sampled=true;
         if(motion!=null) for(int i=0;i<3;i++){
-            int gyro=(short)Protocol.word(motion,54+i*2);
-            int acc=(short)Protocol.word(motion,48+i*2);
+            int gyro=value(motion,54,i,source);
+            int acc=value(motion,48,i,source);
             data.putShort(9+i*2,limit((int)Math.round(Math.toDegrees(gyro*40.0/32767)*16.4)));
             data.putShort(15+i*2,limit(2*acc));
         }

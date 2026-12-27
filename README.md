@@ -1,6 +1,6 @@
 # Joy-Con 2 Driver for Android
 
-Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. Buttons and sticks work without root. The optional motion setup for Peanuts uses the Thor’s administrator mode.
+Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. Buttons and sticks work without root. The optional motion setup for Peanuts and Banana Native uses the Thor’s administrator mode.
 
 **To reconnect, hold SYNC on each Joy-Con until the lights move.** You can do both at the same time. The driver listens in the background with setup closed. On Thor firmware 377, tapping a regular button such as A does not reliably reconnect a controller.
 
@@ -21,7 +21,7 @@ If another Joy-Con driver is running, stop its listener before you start this on
 1. Turn on Bluetooth. Open Joy-Con 2 Driver, select **Connect Joy-Cons** and allow **Nearby devices**. If you already finished setup, use **Settings → Driver**.
 2. Hold the small round **SYNC** button between SL and SR on each Joy-Con until the lights move. Release and keep both sticks centered until the driver sees both.
 3. Select **Keep the driver running**. In **Thor settings → Whitelist application → ⋮ → Add whitelist**, select **Joy-Con 2 Driver** and tap **Save**. Go back to the driver.
-4. To aim in Peanuts, select [**Motion controls**](#motion-controls). Otherwise select **Done** and open your game.
+4. For motion in Peanuts or Banana Native, select [**Motion controls**](#motion-controls). Otherwise select **Done** and open your game.
 
 You can close setup and use **Clear all** in Recents. The driver keeps running. If you use **Force stop** in Android settings, reopen Joy-Con 2 Driver and turn it on in **Settings**.
 
@@ -37,15 +37,16 @@ You can test HOME, Capture and button combinations without leaving the tester, t
 
 ## One or two players
 
-With both halves connected and out of the grip, hold **C** for three seconds and release it. Choose a layout within ten seconds.
+With both Joy-Cons connected and out of the grip, **hold C for three seconds** to switch between one and two players. Both Joy-Cons buzz once when the mode changes if **Game vibration** is on. Release C when the lights change. Hold it again to switch back.
 
-| What you want | What to press | Player lights |
+| Mode | Left Joy-Con | Right Joy-Con |
 | --- | --- | --- |
-| One gamepad | L on the left and R on the right together | Both show 1 |
-| Two gamepads | SL and SR together on one Joy-Con, then on the other | First gets 1, second gets 2 |
-| Keep the current layout | Tap C again or let the timer expire | Unchanged |
+| One controller | Light 1 | Light 1 |
+| Two controllers by default | Light 2 | Light 1 |
 
-Attach both connected halves to the charging grip to join them. If you select **Settings → C button → Use in games**, hold **− and +** together instead of C to choose one or two players.
+Select **Settings → Player 1 when sideways** to swap players. The driver remembers your choice.
+
+Attach both Joy-Cons to the charging grip to use them as one controller. If you set **Settings → C button → Use in games**, hold **− and +** together for three seconds instead of C.
 
 When you hold a Joy-Con sideways, use **SL** and **SR**. By default, the driver ignores L, ZL, R and ZR in games. If a game needs those buttons, turn on **Settings → L, ZL, R and ZR when sideways**. This setting leaves paired controls and mouse clicks unchanged.
 
@@ -59,11 +60,19 @@ Use the Joy-Cons as one controller. Apps that support a separate motion source c
 
 Check the gyro under **Test buttons and sticks**. Motion reporting stops when you leave the test and no app requests it.
 
-**Test vibration** sends a short pulse to each connected Joy-Con. Game vibration also requires Android to show the gamepad as a device with vibration support. On the Thor, use both halves as one controller. In two-player mode, the Thor can remove vibration support from Player 1.
+Under **Settings → Motion and vibration → Vibration style**, choose **Enhanced** (default) to boost soft effects and fade out short pulses over 96 milliseconds. Choose **Original** to use the strength Android sends. Both styles have the same maximum. When you play with both Joy-Cons as one controller, both receive the same effect.
 
-### Aim with the Joy-Cons in Peanuts
+For vibration on both sideways Joy-Cons in Eden on Thor firmware 377, use the current [motion setup](#motion-controls) and [select both controllers in Eden](#switch-back-to-the-thor-in-eden). Without that setup, the Thor can disable vibration on Player 1.
 
-On Thor firmware 377, use the right Joy-Con to aim in Zelda. Peanuts Native 0.2.3 shows a PlayStation icon because the driver uses that controller format for motion and sticks.
+When Android sends only “on” or “off”, the driver uses **50%** for “on”. Change this under **Settings → Motion and vibration → Default strength**. Select a level to feel a short pulse. **Game vibration** turns all game effects on or off.
+
+If you set up motion before 0.1.10, your existing helper still works for one pair with on/off rumble. For separate motion and variable vibration, [remove the old motion setup](#remove-motion-setup), restart, then [set up motion controls again](#motion-controls). Updating the APK alone leaves the old helper in place.
+
+If the emulator vibrates the console instead, select the controller as its vibration output.
+
+### Motion in Peanuts and Banana Native
+
+On Thor firmware 377, a pair uses the right Joy-Con for aiming. In two-player mode each Joy-Con has its own motion sensors and vibration. Android sees a PlayStation-style controller for each player. Peanuts can show a PlayStation icon. Games that require an individual Nintendo Joy-Con may still refuse the controller.
 
 #### Motion controls
 
@@ -71,7 +80,7 @@ Choose **Motion controls** during first setup or under **Settings → Motion and
 
 If it says **Set up**, follow the steps on screen. The Thor uses administrator access at startup. A bad startup script can prevent the device from starting. Run only the file you just saved from a build you trust. Skip motion if you already use another startup script.
 
-1. If prompted, select **Open Accessibility**. Turn on **Joy-Con 2 Driver · Peanuts and Eden**, then go back. This lets the driver detect Peanuts and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden).
+1. If prompted, select **Open Accessibility**. Turn on **Joy-Con 2 Driver · Peanuts and Eden**, then go back. This lets the driver detect Peanuts and Banana Native and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden).
 2. Choose **Enable motion controls**. The driver saves a file to Downloads. Tap **Open Thor settings**.
 3. Scroll down to **Run script as Root**. Select the file shown by the driver, usually **InstallJoyMotion.sh**. Tap **Run** and restart the Thor.
 4. Check that **Motion controls** says **On**. The Thor can display “Run script completed” even if setup failed. Delete the downloaded file once you confirm it worked.
@@ -84,14 +93,19 @@ Before uninstalling the driver or clearing storage, open **Settings → Motion a
 
 #### Start the game
 
-1. At Home, hold **SYNC** on each Joy-Con. Use the two halves as one controller. Wait for both lights to settle on Player 1, then open the game.
-2. On the Players screen, press **L + R** together. Check that Player 1 says **Joy-Con 2**. Move the right Joy-Con when the game lets you aim.
+1. At Home, hold **SYNC** on each Joy-Con. Check the lights before launching the game. If you need to change modes, hold **C** for three seconds.
+2. When the lights show the players, open the game. On the Players screen, press **L + R** for a pair or **SL + SR** on each single controller. Check the player order before you continue.
+3. If Peanuts misses a gyro after changing controllers during a game, save and close the game. Reopen it with the controllers already connected.
 
 If the driver says **Motion unavailable**, buttons and sticks still work. Check that **Motion controls** says **On**. If you connected during play, save and restart the game with the Joy-Cons connected. Peanuts 0.2.3 can miss the gyro when a controller connects late. The [optional Peanuts patch](patches/peanuts/) is for emulator developers.
 
 ### Switch back to the Thor in Eden
 
-On firmware 377, set Player 1 in Eden to **Joy-Con 2 P1**. In the driver, open **Settings → Player 1 in Eden → Open Accessibility** and enable **Joy-Con 2 Driver · Peanuts and Eden**. With both Joy-Cons disconnected, the driver can route the Thor controls to Player 1.
+On firmware 377, open **Settings → Player 1 in Eden → Open Accessibility** in the driver. Enable **Joy-Con 2 Driver · Peanuts and Eden**.
+
+Connect both Joy-Cons and switch to two players. In Eden, select **Joy-Con 2 P1** for Player 1 and **Joy-Con 2 P2** for Player 2. With the current motion setup, the names include **Wireless Controller**. Select them again if you previously used the shorter names. This changes the controllers for all games that use Eden's global settings.
+
+Hold **C** for three seconds to combine the controllers. Eden may still list Player 2. That controller stays idle so Eden can finish processing earlier inputs. When both Joy-Cons disconnect, the driver can send the Thor's controls to Player 1.
 
 Accessibility lets the driver read on-screen controls and use Quick Settings. After a restart it may cycle Controller style back to Standard. Other apps could then read or simulate gamepad input until the next restart. Turn the Accessibility service off to disable both this feature and Peanuts motion.
 
@@ -101,7 +115,7 @@ Rest either Joy-Con on a table with SL and SR facing down. Slide it to move the 
 
 ## Build
 
-Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. Install `zip` and `shasum`. See the [third-party notices](assets/NOTICE.txt).
+Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. For APK builds on macOS or Linux, install Android NDK r28c (28.2.13676358) with SDK Manager or set `ANDROID_NDK_HOME` to your NDK directory. Install `zip` and `shasum`. See the [third-party notices](assets/NOTICE.txt).
 
 ```sh
 bash check.sh

@@ -20,7 +20,16 @@ final class Pad implements AutoCloseable {
     final Buttons map=new Buttons();
     final Process process;
     private volatile long vibratingUntil;
-    boolean vibrating(long now) { return now < vibratingUntil; }
+    private final EffectPad effectPad;
+    int levels(long now) {
+        if (effectPad != null) return effectPad.effects.levels(now);
+        return now < vibratingUntil ? Rumble.ON_WITHOUT_LEVEL : 0;
+    }
+
+    long nextChange(long now) {
+        if (effectPad != null) return effectPad.effects.nextChange(now);
+        return vibratingUntil > now ? vibratingUntil : Long.MAX_VALUE;
+    }
 
     static Pad mouse() throws IOException { return new Pad(-1, MOUSE); }
     static Pad motion() throws IOException { return new Pad(-2, MOTION); }
@@ -33,7 +42,7 @@ final class Pad implements AutoCloseable {
         return listening;
     }
 
-    static String registration(String name,int mode){
+    static String registration(String name,int mode,int vendor,int product){
         if (mode == -2) {
             StringBuilder info = new StringBuilder();
             for (int axis=0; axis<6; axis++) {
@@ -66,11 +75,6 @@ final class Pad implements AutoCloseable {
         }
         String config = BUILT_IN.equals(name) ? "\"configuration\":[{\"type\":100,\"data\":[1,3]}," :
             "\"ff_effects_max\":8,\"configuration\":[{\"type\":100,\"data\":[1,3,21]},{\"type\":107,\"data\":[80]},";
-        // On Thor 377 the second virtual gamepad created by the mapper drops FF_RUMBLE.
-        // Use the existing P1 layout directly. Keep both split IDs for Eden's saved ports.
-        boolean thorPair = mode == Grip.PAIR && EdenService.supported();
-        int vendor = thorPair ? 0x2020 : 0xfffe;
-        int product = thorPair ? 0x0111 : 23450+mode;
         return "{\"id\":1,\"command\":\"register\",\"name\":\""+name+"\",\"vid\":"+vendor+",\"pid\":"+product+
            ",\"bus\":\"bluetooth\","+config+"{\"type\":101,\"data\":"+
            java.util.Arrays.toString(Buttons.KEYS)+"},{\"type\":103,\"data\":"+java.util.Arrays.toString(Buttons.AXES)+
@@ -92,12 +96,24 @@ final class Pad implements AutoCloseable {
         if (!BUILT_IN.equals(name) && (mode == 1 || mode == 4)) {
             for (int i = 0; i < 20 && hasFallback(); i++) android.os.SystemClock.sleep(25);
         }
+        boolean gamepad = mode > 0 && !BUILT_IN.equals(name);
+        // Thor 377 remaps the first ordinary gamepad to 2020:0111. In split play
+        // let it remap P1. Claiming that ID directly makes it remap P2 instead.
+        boolean thorPair = mode == Grip.PAIR && EdenService.supported();
+        int vendor = thorPair ? 0x2020 : 0xfffe;
+        int product = thorPair ? 0x0111 : 23450+mode;
+        effectPad = gamepad ? EffectPad.open(name, vendor, product) : null;
+        if (effectPad != null) {
+            process = null;
+            output = null;
+            return;
+        }
         process=new ProcessBuilder("/system/bin/uinput","-").redirectErrorStream(true).start();
         output=new PrintWriter(process.getOutputStream(),true);
-        output.println(registration(name,mode));
+        output.println(registration(name,mode,vendor,product));
     }
 
-    private static boolean hasFallback() {
+    static boolean hasFallback() {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice device = InputDevice.getDevice(id);
             if (device == null) continue;
@@ -110,12 +126,16 @@ final class Pad implements AutoCloseable {
     void awaitDevice() throws Exception {
         for(int i=0;i<40;i++) {
             Thread.sleep(100);
-            if(!process.isAlive()) {
+            if(process != null && !process.isAlive()) {
                 BufferedReader lines=new BufferedReader(new InputStreamReader(process.getInputStream()));
                 String message=lines.readLine();
                 throw new IOException("Controller process exited "+process.exitValue()+" "+message);
             }
             if (isRegistered()) {
+                if (effectPad != null) {
+                    JoyRadio.log(name + " using game vibration strengths");
+                    return;
+                }
                 if (!BUILT_IN.equals(name) && !EXTRAS.equals(name) && !MOUSE.equals(name) && !MOTION.equals(name))
                     new Thread(this::readFeedback,"Joy-Con vibration").start();
                 return;
@@ -134,14 +154,19 @@ final class Pad implements AutoCloseable {
                 if (ch != '}') continue;
                 try {
                     org.json.JSONObject json = new org.json.JSONObject(event.toString());
-                    if (json.optInt("id") == 1 && "vibrating".equals(json.optString("reason")))
+                    if (json.optInt("id") == 1 && "vibrating".equals(json.optString("reason"))) {
                         vibratingUntil = json.optInt("status") > 0 ? JoyRadio.now()+750 : 0;
+                        Session.feedbackChanged();
+                    }
                 } catch (org.json.JSONException ignored) {}
                 event.setLength(0);
             }
         } catch (IOException ignored) {
             // Closing the input device also closes its feedback stream.
-        } finally { vibratingUntil = 0; }
+        } finally {
+            vibratingUntil = 0;
+            Session.feedbackChanged();
+        }
     }
     boolean isRegistered() {
         for (int id : InputDevice.getDeviceIds()) {
@@ -162,10 +187,18 @@ final class Pad implements AutoCloseable {
     }
     void send(String events) throws IOException {
         if(events.isEmpty()) return;
+        if (effectPad != null) {
+            effectPad.send(map.current);
+            return;
+        }
         output.println("{\"command\":\"inject\",\"id\":1,\"events\":["+events+"0,0,0]}");
         if(output.checkError()) throw new IOException("Gamepad closed");
     }
     public void close(){
+        if (effectPad != null) {
+            effectPad.close();
+            return;
+        }
         output.close();
         try { if(!process.waitFor(1500,TimeUnit.MILLISECONDS)) process.destroy(); }
         catch(InterruptedException ex){process.destroy();}

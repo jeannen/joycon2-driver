@@ -10,6 +10,7 @@ import java.util.zip.ZipFile;
 // The Thor starts a pinned copy. Never run an updated APK as administrator.
 public final class OfflineMotion {
     static final String ADDRESS = "dev.joycon2.driver.motion.v1";
+    private static final java.util.concurrent.atomic.AtomicInteger slots = new java.util.concurrent.atomic.AtomicInteger();
     private static final String VM = "/system/bin/app_process";
     static final int HID_GROUP = 3011;
     private static final String TAG = "OfflineMotion";
@@ -33,35 +34,53 @@ public final class OfflineMotion {
         try (LocalServerSocket server = new LocalServerSocket(ADDRESS)) {
             Log.i(TAG,"Offline motion ready");
             while (true) {
-                try (LocalSocket socket = server.accept()) {
+                LocalSocket socket = server.accept();
+                boolean handedOff = false;
+                try {
                     if (socket.getPeerCredentials().getUid() != uid) continue;
                     if (Os.stat(DIRECTORY).st_ino != inode) return;
                     socket.setSoTimeout(1000);
-                    if (socket.getInputStream().read() == 1) serve(socket);
+                    int request = socket.getInputStream().read();
+                    if (request < 1 || request > 3) continue;
+                    int mode = request == 1 ? Grip.PAIR : request-1;
+                    int busy = slots.get();
+                    if ((busy & mode) != 0 || (busy != 0 && ((busy | mode) & Grip.PAIR) != 0)) continue;
+                    if (!slots.compareAndSet(busy, busy | mode)) continue;
+                    new Thread(() -> {
+                        try (LocalSocket client = socket) {
+                            serve(client,mode);
+                        } catch (IOException error) {
+                            Log.w(TAG,"Controller closed",error);
+                        } finally {
+                            slots.getAndUpdate(mask -> mask & ~mode);
+                        }
+                    }, "Joy-Con motion "+mode).start();
+                    handedOff = true;
                 } catch (EOFException done) {
                     Log.i(TAG,"Controller disconnected");
                 } catch (IOException error) {
                     Log.w(TAG,"Controller unavailable",error);
+                } finally {
+                    if (!handedOff) socket.close();
                 }
             }
         }
     }
 
-    private static void serve(LocalSocket socket) throws IOException {
+    static void serve(LocalSocket socket, int mode) throws IOException {
         Process hid = new ProcessBuilder("/system/bin/hid","-").redirectErrorStream(true).start();
         try (PrintStream pipe = new PrintStream(hid.getOutputStream(),true);
              ZipFile apk = new ZipFile(System.getenv("CLASSPATH"));
              InputStream profile = apk.getInputStream(apk.getEntry("assets/sony_dualsense_usb_register.json"))) {
-            Thread feedback = new Thread(() -> MotionService.watchRumble(hid.getInputStream()));
+            MotionService service = new MotionService(mode);
+            Thread feedback = new Thread(() -> service.watchRumble(hid.getInputStream()));
             feedback.start();
-            MotionService.register(pipe, profile);
-            MotionService.signal(1);
+            service.register(pipe, profile);
             Log.i(TAG,"Offline controller ready");
-            MotionService.stream(socket,pipe);
+            service.stream(socket,pipe);
         } catch (Exception error) {
             if (!(error instanceof EOFException)) Log.w(TAG,"Motion ended",error);
         } finally {
-            MotionService.reply = null;
             hid.destroy();
         }
     }
