@@ -35,6 +35,7 @@ public final class MotionService extends Binder {
         private Shizuku.UserServiceArgs service;
         private volatile boolean ready, lost;
         private long next;
+        private CombinedPad offline;
         @Override public void onServiceConnected(ComponentName component, IBinder binder){
             ready=binder!=null && binder.pingBinder();
         }
@@ -50,6 +51,14 @@ public final class MotionService extends Binder {
                 return null;
             }
             if(service==null){
+                if (offline != null && !offline.live) offline = null;
+                if (offline == null && EdenService.supported()) offline = CombinedPad.startOffline();
+                if (offline != null) {
+                    if (!offline.ready || !CombinedPad.hasSensors()) return null;
+                    CombinedPad result = offline;
+                    offline = null;
+                    return result;
+                }
                 if (!allowed()) return null;
                 service=new Shizuku.UserServiceArgs(new ComponentName(context,MotionService.class))
                     .daemon(false).processNameSuffix("motion").version(2);
@@ -60,6 +69,10 @@ public final class MotionService extends Binder {
             return ready && CombinedPad.hasSensors() ? CombinedPad.connect() : null;
         }
         void close(){
+            if (offline != null) {
+                offline.close();
+                offline = null;
+            }
             if(service==null)return;
             try { Shizuku.unbindUserService(service,this,true); }
             catch(RuntimeException ignored){}
@@ -144,6 +157,15 @@ public final class MotionService extends Binder {
             if(pipe.checkError())throw new IOException("HID ended");
         }
     }
+    static void register(PrintStream pipe, InputStream profile) throws Exception {
+        try (BufferedReader setup = new BufferedReader(new InputStreamReader(profile))) {
+            for (String line; (line = setup.readLine()) != null;)
+                pipe.println(line.contains("\"name\"") ? "  \"name\": \""+NAME+"\"," : line);
+        }
+        for (int i=0; i<40 && !complete(); i++) Thread.sleep(50);
+        if (!complete()) throw new IOException("Cannot combine sensors and sticks");
+    }
+
     private void run(){
         try {
             if(android.os.Process.myUid()!=2000)throw new IOException("Expected Shizuku in ADB mode");
@@ -152,10 +174,8 @@ public final class MotionService extends Binder {
             hid=new ProcessBuilder("/system/bin/hid","-").redirectErrorStream(true).start();
             new Thread(()->watchRumble(hid.getInputStream())).start();
             try(PrintStream pipe=new PrintStream(hid.getOutputStream(),true);
-                BufferedReader setup=new BufferedReader(new InputStreamReader(context.getAssets().open("sony_dualsense_usb_register.json")))){
-                for(String s;(s=setup.readLine())!=null;)pipe.println(s.contains("\"name\"")?"  \"name\": \""+NAME+"\",":s);
-                for(int i=0;i<35 && !complete();i++)Thread.sleep(50);
-                if(!complete())throw new IOException("Cannot combine sensors and sticks");
+                InputStream profile=context.getAssets().open("sony_dualsense_usb_register.json")){
+                register(pipe,profile);
                 // The Thor opens the sensor during device discovery. Peanuts may already
                 // be in a game on reconnect, so keep watching the sensor across launch.
                 String path=findSensor();

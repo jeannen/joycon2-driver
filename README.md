@@ -1,6 +1,6 @@
 # Joy-Con 2 Driver for Android
 
-Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. No root or firmware changes are required.
+Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. Buttons and sticks work without root. The optional offline gyro setup uses the Thor’s administrator mode.
 
 **To reconnect, hold SYNC on each Joy-Con until the lights move.** You can do both at the same time. The driver listens in the background with setup closed. On Thor firmware 377, tapping a regular button such as A does not reliably reconnect a controller.
 
@@ -61,21 +61,34 @@ Check the gyro under **Test buttons and sticks**. Motion reporting stops when yo
 
 ### Aim with the Joy-Cons in Peanuts
 
-This option is for the AYN Thor on firmware 377. We tested it with Peanuts Native 0.2.3. The standard gamepad works without Shizuku or Accessibility.
+On Thor firmware 377, use the right Joy-Con to aim in Zelda. Peanuts Native 0.2.3 shows a PlayStation icon because the driver uses that controller format for motion and sticks.
 
-1. Install [Shizuku](https://github.com/RikkaApps/Shizuku/releases). Follow its [wireless debugging guide](https://shizuku.rikka.app/guide/setup/) to pair it with Android and start it. Use a Wi-Fi network you trust.
-2. In Android **Accessibility**, enable **Joy-Con 2 Driver · Peanuts and Eden**. This service checks which screen is open. It also enables the Eden behavior below.
-3. In Joy-Con 2 Driver, open **Settings → Motion and vibration → Motion in Peanuts**. Grant Shizuku access only if you trust this build. It lets the driver run Android debugging tools, including tools that can simulate input. Revoke access in Shizuku under **Authorized applications**.
-4. On the Thor home screen, hold **SYNC** on each Joy-Con. Use the two halves as one controller. Wait for both lights to settle on Player 1 before you start the game. **On version 0.1.6 from Obtainium, wait a few extra seconds.** That release can light up before motion is ready.
-5. On the Players screen, press **L + R** on the Joy-Cons. Check that Player 1 says **Joy-Con 2**. The PlayStation icon is expected. The driver uses that controller format to send both sticks and motion together.
+Enable **Joy-Con 2 Driver · Peanuts and Eden** in Android **Accessibility**. This lets the driver detect Home and Peanuts. It also enables the Eden behavior below. Choose one setup.
 
-Move the right Joy-Con to aim. The game decides when to use motion.
+#### Offline motion
 
-**If tilting the Thor still moves the camera**, check that Shizuku is running. Save your progress, close the game and start it again with the Joy-Cons already connected. Peanuts 0.2.3 can miss the gyro if you connect during play. Developers can try the [optional Peanuts patch](patches/peanuts/) for that case.
+This option works without Wi-Fi or Shizuku. It uses the Thor’s **Run script as Root** feature. Administrator commands can affect the whole device. A bad startup script can prevent the Thor from starting. Only run the file you just saved from a build you trust. If you already use a startup script, use Shizuku instead.
 
-**If you build from source**, start the game as soon as the lights settle. The driver now checks both sensors first. If setup takes longer than eight seconds, the driver shows **Motion unavailable** and enables the buttons and sticks.
+1. In Joy-Con 2 Driver, open **Settings → Motion and vibration → Offline motion → Save setup file**.
+2. In **Thor settings → Run script as Root**, select **InstallJoyMotion.sh** from Downloads. Tap **Run**, then restart the Thor.
+3. Check that **Offline motion** says **Ready**. The Thor can say “Run script completed” even when setup fails. Delete the downloaded script after setup.
 
-**After restarting the Thor**, [Shizuku 13.6](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0) can start automatically on Android 13 or later on trusted Wi-Fi. The Joy-Cons send motion over Bluetooth. Wi-Fi is used to start Shizuku through Android wireless debugging. Its **Start on boot (root)** switch also controls wireless startup. This requires wireless pairing and permission to change secure settings. Shizuku can turn debugging back on and keep previously authorized computers trusted. If it does not start, open Shizuku and tap **Start** under wireless debugging.
+The Thor starts a verified copy of the motion helper at boot. It gives up administrator access before it handles controller input. The helper keeps permission to create virtual controllers. Ordinary app updates leave this copy in place.
+
+**Before uninstalling or clearing storage**, use **Offline motion → Save removal file**. Run **RemoveJoyMotion.sh** the same way and restart. This removes the startup task and its saved copy. Uninstalling the app alone leaves those files behind. To update the helper itself, remove it first, then repeat setup.
+
+#### Shizuku
+
+Install [Shizuku](https://github.com/RikkaApps/Shizuku/releases) and follow its [wireless debugging guide](https://shizuku.rikka.app/guide/setup/). In the driver, turn on **Settings → Motion and vibration → Motion in Peanuts**. Grant access only if you trust the driver. This lets it run Android debugging tools, including tools that simulate input. To revoke access, use **Authorized applications** in Shizuku.
+
+[Shizuku 13.6](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0) can start on trusted Wi-Fi after a restart. If it does not, open Shizuku and tap **Start** under wireless debugging.
+
+#### Start the game
+
+1. At Home, hold **SYNC** on each Joy-Con. Use the two halves as one controller. Wait for both lights to settle on Player 1, then open the game.
+2. On the Players screen, press **L + R** together. Check that Player 1 says **Joy-Con 2**. Move the right Joy-Con when the game lets you aim.
+
+If the driver says **Motion unavailable**, buttons and sticks still work. Check that offline motion says **Ready** or that Shizuku is running. If you connected during play, save and restart the game with the Joy-Cons connected. Peanuts 0.2.3 can miss the gyro when a controller connects late. The [optional Peanuts patch](patches/peanuts/) is for emulator developers.
 
 ### Switch back to the Thor in Eden
 

@@ -1,6 +1,14 @@
 # Release checks
 
-## Motion startup after 0.1.6 on Thor firmware 377
+## 0.1.7 on Thor firmware 377
+
+The signed download has SHA-256 `d6081cd4a0813edea7c7e493a3467f1944cfed1272e826cb4e8904ae388840e3`. All 24 driver checks passed. The removal file removed the previous test task and its saved copy. The driver then generated a fresh setup file. The copy it installed matched the signed download.
+
+After one restart with Wi-Fi off, the helper logged `Offline motion ready` before the driver received `BOOT_COMPLETED`. Shizuku was stopped. The helper ran as the driver user with the controller group, no supplementary groups and no effective capabilities. We stopped a separate legacy Thor Pad prototype on the test device before connecting the controllers.
+
+We pressed SYNC on both Joy-Cons. The test launched Zelda from Home 43 ms after `Combined gamepad active`. Peanuts Native 0.2.3 detected both sensors, then assigned the pair to Player 1. Android reported the gyro enabled. A five-second capture recorded 977 gyro axis changes. We verified input delivery. The visual aiming check below used the earlier trial.
+
+## Earlier motion startup tests on Thor firmware 377
 
 All 24 offline checks passed. On the local timing build, the driver created one paired gamepad. Android reported both sensors before the lights settled on Player 1, about 0.57 seconds after the second Joy-Con connected. This is one measurement. Launch when both player lights settle.
 
@@ -10,7 +18,7 @@ With Peanuts Native 0.2.3 already running, Android reported a gamepad before it 
 
 We turned off Wi-Fi and used a test build with the Shizuku connection removed. The Thor's administrator option launched a temporary controller helper. It dropped administrator privileges before accepting controller data. We verified the running process's user ID and effective capabilities. With simulated reports, Peanuts detected both sensors when we launched Zelda immediately after the driver signaled readiness. With the physical Joy-Cons, Peanuts assigned the pair to Player 1 and the player confirmed that aiming worked.
 
-The helper stopped automatically. We removed the trial and restored the regular Shizuku connection. This test did not cover offline startup after a reboot. The driver does not install an administrator startup script.
+The helper stopped automatically. We removed the trial and restored the regular Shizuku connection. This test did not cover offline startup after a reboot. That trial left no startup task.
 
 ## Signed 0.1.6 on Thor firmware 377
 
