@@ -24,6 +24,8 @@ public final class EdenChecks {
         ThorButtons pad = new ThorButtons();
         pad.accept(1, 304, 1);
         assert pad.report().equals("1,304,1,");
+        CombinedReport p1 = new CombinedReport();
+        assert pad.report(p1)[6] == 40;
         pad.accept(1, 304, 1);
         pad.accept(1, 304, 2);
         pad.accept(1, 158, 1);
@@ -34,6 +36,7 @@ public final class EdenChecks {
         pad.accept(3, 17, 1);
         assert pad.report().equals("3,0,-2047,3,5,2047,3,17,1,");
         pad.accept(1, 102, 1);
+        assert pad.report(p1)[6] == 8;
         pad.accept(3, 5, -32768);
         assert pad.report().equals("1,304,0,3,0,0,3,5,0,3,17,0,");
         pad.accept(1, 102, 0);

@@ -93,6 +93,11 @@ final class CombinedPad implements AutoCloseable {
             }
         } catch(IOException ignored){} finally {close();}
     }
+
+    void sendBuiltIn(ThorButtons thor) throws IOException {
+        byte[] state = thor.report(report);
+        socket.getOutputStream().write(state);
+    }
     void send(int source,Buttons.Half l,Buttons.Half r,Grip grip,byte[] sample,boolean enabled,long time){
         boolean changed=!buttons.update(source,l,r,grip).isEmpty();
         if(!enabled) changed |= report.clearMotion();

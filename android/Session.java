@@ -228,7 +228,7 @@ final class Session implements AutoCloseable {
         boolean motionWanted=wantsMotion && window!=MotionWindow.OTHER && interactive;
         boolean wasPreparing=startup.preparing();
         int motionModes = motionWanted ? desired : 0;
-        motionLink.update(motionModes,time);
+        motionLink.update(window, motionModes, time);
         desired = motionWanted && !startup.failed() ? 0 : desired;
         if(desired!=outputs){
             for(int mode:new int[]{1,2,4}) {
@@ -255,11 +255,12 @@ final class Session implements AutoCloseable {
         for (int mode=1; mode<=Grip.PAIR; mode*=2) {
             CombinedPad pad = motionLink.get(mode);
             if (pad == null) continue;
+            int source = grip.source(selected, mode);
             int side = grip.motionSide(selected,mode);
-            boolean enabled = window == MotionWindow.GAME && pad.motion && halves[side].ready;
+            boolean enabled = source != 0 && window == MotionWindow.GAME && pad.motion && halves[side].ready;
             if (enabled) requested |= 1 << side;
             byte[] sample = enabled && index==side && frame!=null && word(frame,42)+word(frame,44)!=0 ? frame : null;
-            pad.send(grip.source(selected,mode),l,r,grip,sample,enabled,time);
+            pad.send(source,l,r,grip,sample,enabled,time);
         }
         for (Reader reader : readers) {
             if (reader == null || reader.ended || !halves[reader.index].ready) continue;
@@ -303,6 +304,7 @@ final class Session implements AutoCloseable {
             if (test || pulse) levels = Rumble.ON_WITHOUT_LEVEL;
             else if (feedback && assigned) {
                 CombinedPad motionPad = motionLink.get(player);
+                if (player == Grip.PAIR && motionPad == null) motionPad = motionLink.get(1);
                 if (motionPad != null) levels = motionPad.rumble.levels;
                 else if (pads[player] != null) {
                     levels = pads[player].levels(time);

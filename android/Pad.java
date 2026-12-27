@@ -113,7 +113,7 @@ final class Pad implements AutoCloseable {
         output.println(registration(name,mode,vendor,product));
     }
 
-    private static boolean hasFallback() {
+    static boolean hasFallback() {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice device = InputDevice.getDevice(id);
             if (device == null) continue;

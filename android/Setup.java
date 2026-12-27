@@ -368,7 +368,7 @@ public final class Setup extends Activity {
         if (!EdenService.connected()) {
             detail("Allow game detection","In Accessibility, turn on Joy-Con 2 Driver · Peanuts and Eden. Then come back here.");
             row("Open Accessibility",null,() -> openSettings(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-            detail("","This lets the driver see when Peanuts is open. It also lets the driver switch Player 1 in Eden.");
+            detail("","This lets the driver detect Peanuts and Banana Native games and switch Player 1 in Eden.");
         } else if (!available) {
             detail("One-time setup","The Thor starts motion controls after each restart. This requires administrator access at startup. The helper gives it up before reading your controls.");
             row("Enable motion controls",null,() -> OfflineSetup.save(this,true));
@@ -378,7 +378,7 @@ public final class Setup extends Activity {
                 prefs.edit().putBoolean("peanutsMotion",!enabled).apply();
                 open(Page.GYRO);
             });
-            detail("In Peanuts","Use the right Joy-Con to aim when playing as a pair. For two players, choose separate controllers at Home before starting the game.");
+            detail("Peanuts and Banana Native","Use the right Joy-Con to aim when playing as a pair. For two players, separate the controllers at Home before starting the game.");
         }
         if (available || prefs.getBoolean("motionSetupSaved",false))
             row("Remove motion setup",null,() -> OfflineSetup.confirmRemoval(this));
@@ -513,7 +513,7 @@ public final class Setup extends Activity {
             help = "Turn on Bluetooth. Select Connect Joy-Cons and allow Nearby devices.";
         }
         if (page == Page.GYRO) {
-            heading = "Motion in Peanuts";
+            heading = "Motion controls";
             help = "Motion is optional. You can use the buttons and sticks without it.";
         }
         caption.setText(heading);

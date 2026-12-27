@@ -28,7 +28,7 @@ final class Grip {
 
     // A pair uses the right sensor. Each sideways player uses their own sensor.
     int motionSide(int layout, int pad) {
-        return pad == PAIR ? 1 : source(layout, pad)-1;
+        return layout == PAIR ? 1 : source(layout, pad)-1;
     }
 
     int registeredPads(int layout, int physical) {
@@ -39,6 +39,7 @@ final class Grip {
     }
 
     int source(int layout, int pad) {
+        if (layout != BOTH && pad == 2) return 0;
         if (pad == PAIR) return PAIR;
         if (layout != BOTH) return layout;
         return player(layout, 0) == pad ? 1 : 2;

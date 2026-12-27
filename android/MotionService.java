@@ -16,6 +16,7 @@ final class MotionService {
         private long next;
         private int wanted, ready;
         private int refused;
+        private boolean pairedOnly;
 
         CombinedPad get(int mode) {
             return (ready & mode) != 0 ? pads[mode] : null;
@@ -27,7 +28,9 @@ final class MotionService {
             ready &= ~mode;
         }
 
-        void update(int modes, long time) {
+        void update(MotionWindow window, int desired, long time) {
+            int modes = window.slots(desired, wanted);
+            if (pairedOnly && desired == Grip.PAIR) modes = Grip.PAIR;
             if (modes != wanted) {
                 for (int i=1; i<=Grip.PAIR; i*=2) if ((modes & i)==0) drop(i);
                 refused = 0;
@@ -39,7 +42,14 @@ final class MotionService {
             for (int i=1; i<=Grip.PAIR; i*=2) {
                 if (pads[i] != null && !pads[i].live) {
                     // A paired-only helper closes an unsupported split request.
-                    if (i != Grip.PAIR && !pads[i].ready && ++refused >= 3) startup.fallback();
+                    if (i != Grip.PAIR && !pads[i].ready && ++refused >= 3) {
+                        if (i == 1) pairedOnly = true;
+                        if (desired == Grip.PAIR && pairedOnly) {
+                            drop(i);
+                            return; // Use the old pair request on the next report.
+                        }
+                        startup.fallback();
+                    }
                     drop(i);
                 }
             }
@@ -60,7 +70,7 @@ final class MotionService {
             startup.update(true,true,time);
         }
 
-        void close() { update(0,0); }
+        void close() { update(MotionWindow.OTHER, 0, 0); }
     }
 
     private final int mode;

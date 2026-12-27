@@ -11,6 +11,10 @@ final class ThorButtons {
         return pad.changes();
     }
 
+    byte[] report(CombinedReport controller) {
+        return controller.update(pad.current, null);
+    }
+
     void clear() {
         Arrays.fill(pad.current, 0);
     }

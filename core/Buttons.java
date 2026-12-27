@@ -88,7 +88,7 @@ final class Buttons {
     }
     String update(int mode,Half l,Half r,Grip grip){
         Arrays.fill(current,0);
-        if(!grip.muted()){
+        if(mode != 0 && !grip.muted()){
             if (mode != 1 && grip.gameC && r.chat()) current[12] = 1;
             if(mode==4) {
                 combined(l,r);
