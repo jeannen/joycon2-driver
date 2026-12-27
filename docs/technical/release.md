@@ -1,5 +1,25 @@
 # Release checks
 
+## 0.1.10 local motion checks on Thor firmware 377
+
+The paired-only helper from 0.1.7 and the driver APK are separate installations. After updating both locally, the helper started as the app user and the listener started at boot. No change to Peanuts was needed.
+
+Peanuts Native 0.2.3 detected two controller gyroscopes and accelerometers when Breath of the Wild started with two sideways Joy-Cons already connected. The Thor occupied the first input slot before player selection. Zelda requests only one player. This test cannot establish simultaneous gameplay in a two-player game.
+
+With a real pair switching to two controllers during play, the first build kept the old device for four seconds. The updated client explicitly shuts down the connection. A separate on-device socket check measured up to 1 ms to EOF across 20 closes. Peanuts can still miss a sensor when it first sees a new device during gameplay.
+
+## 0.1.10 local two-player check on Thor firmware 377
+
+When the driver assigned Player 1 the Thor's ID directly, firmware 377 remapped Player 2 to the same ID. Eden still expected the original Player 2 ID. The local slots build restores 0.1.9 registration for sideways play. Android reported 2020:0111 and fffe:5b9c after both Joy-Cons connected. The first lacked vibration. The second retained it.
+
+In Mario Kart 8 Deluxe, Player 2 moved from Toad to Baby Daisy while Player 1 stayed on Petey Piranha. Then Player 1 moved to Baby Peach while Player 2 stayed on Baby Daisy. This check used Eden 1f6734c and the existing controls.
+
+## 0.1.10 vibration checks on Thor firmware 377
+
+In a temporary test, Android sent 25 ms effects at 26, 128 and 255 out of 255 to test controllers with the Player 1 and Player 2 IDs. The driver encoded 18, 90 and 180 out of 180 for both bands. The first request followed 2.2 seconds of inactivity. Cancelling a 900 ms effect stopped it at 115 ms.
+
+Both physical Joy-Cons produced progressively stronger pulses. Software tests covered all 65,536 motion feedback combinations, earlier helpers, and the four on/off levels. These checks measure command values, not physical force or the original Switch waveform.
+
 ## 0.1.9 on Thor firmware 377
 
 The sideways mapping checks cover both halves, SL and SR, the optional shoulder buttons, release of held buttons when the setting changes, and paired play. On the Thor, both controllers reconnected in two-player mode after the local test update. Android reported one press and release each for SL and SR during the left Joy-Con check, with no trigger events. The right half and the setting's On state were checked in software.

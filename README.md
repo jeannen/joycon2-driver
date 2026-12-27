@@ -59,11 +59,19 @@ Use the Joy-Cons as one controller. Apps that support a separate motion source c
 
 Check the gyro under **Test buttons and sticks**. Motion reporting stops when you leave the test and no app requests it.
 
-**Test vibration** sends a short pulse to each connected Joy-Con. Game vibration also requires Android to show the gamepad as a device with vibration support. On the Thor, use both halves as one controller. In two-player mode, the Thor can remove vibration support from Player 1.
+Under **Settings → Motion and vibration → Vibration style**, choose **Enhanced** (default) to boost soft effects and fade out short pulses over 96 milliseconds. Choose **Original** to use the strength Android sends. Both styles have the same maximum. When you play with both Joy-Cons as one controller, both receive the same effect.
+
+In Eden on Thor firmware 377, the first sideways controller can lose vibration when the Thor remaps it. Both players can still control their characters. Paired play uses a different controller ID and supports vibration on both halves.
+
+When Android sends only “on” or “off”, the driver uses **50%** for “on”. Change this under **Settings → Motion and vibration → Default strength**. Select a level to feel a short pulse. **Game vibration** turns all game effects on or off.
+
+If you set up Peanuts motion before 0.1.10, your existing helper still works for one pair with on/off rumble. For separate motion and variable vibration in Peanuts, [remove the old motion setup](#remove-motion-setup), restart, then [set up motion controls again](#motion-controls). Updating the APK alone leaves the old helper in place.
+
+If the emulator vibrates the console instead, select the controller as its vibration output.
 
 ### Aim with the Joy-Cons in Peanuts
 
-On Thor firmware 377, use the right Joy-Con to aim in Zelda. Peanuts Native 0.2.3 shows a PlayStation icon because the driver uses that controller format for motion and sticks.
+On Thor firmware 377, a pair uses the right Joy-Con for aiming. In two-player mode each Joy-Con has its own motion sensors and vibration. Peanuts Native 0.2.3 can show a PlayStation icon because the driver uses that controller format for motion and sticks. Games that require an individual Nintendo Joy-Con may still refuse the controller.
 
 #### Motion controls
 
@@ -84,8 +92,9 @@ Before uninstalling the driver or clearing storage, open **Settings → Motion a
 
 #### Start the game
 
-1. At Home, hold **SYNC** on each Joy-Con. Use the two halves as one controller. Wait for both lights to settle on Player 1, then open the game.
-2. On the Players screen, press **L + R** together. Check that Player 1 says **Joy-Con 2**. Move the right Joy-Con when the game lets you aim.
+1. At Home, hold **SYNC** on each Joy-Con. Choose the grip before launching the game. Hold **C** for three seconds and release. Press **L + R** across both halves for a pair, or **SL + SR** on each half in player order for two controllers.
+2. When the lights show the players, open the game. On the Players screen, press **L + R** for a pair or **SL + SR** on each single controller. Check the player order before you continue.
+3. If Peanuts misses a gyro after changing controllers during a game, save and close the game. Reopen it with the controllers already connected.
 
 If the driver says **Motion unavailable**, buttons and sticks still work. Check that **Motion controls** says **On**. If you connected during play, save and restart the game with the Joy-Cons connected. Peanuts 0.2.3 can miss the gyro when a controller connects late. The [optional Peanuts patch](patches/peanuts/) is for emulator developers.
 
@@ -101,7 +110,7 @@ Rest either Joy-Con on a table with SL and SR facing down. Slide it to move the 
 
 ## Build
 
-Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. Install `zip` and `shasum`. See the [third-party notices](assets/NOTICE.txt).
+Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. For APK builds on macOS or Linux, install Android NDK r28c (28.2.13676358) with SDK Manager or set `ANDROID_NDK_HOME` to your NDK directory. Install `zip` and `shasum`. See the [third-party notices](assets/NOTICE.txt).
 
 ```sh
 bash check.sh
