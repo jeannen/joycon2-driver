@@ -24,6 +24,7 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
     BluetoothGatt gatt;
     BluetoothGattCharacteristic output;
     volatile boolean closed;
+    volatile int pressed;
     volatile boolean pairing;
     private volatile boolean repliesEnabled;
     private final BlockingQueue<byte[]> pairingReplies = new ArrayBlockingQueue<>(2);

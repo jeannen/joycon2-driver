@@ -38,6 +38,10 @@ final class Buttons {
             x=scale(rx-cx); y=scale(cy-ry);
         }
         boolean rail(){return (face&48)==48;}
+        // Keep the physical buttons before the gamepad mapping rotates a single Joy-Con.
+        int pressed() {
+            return face | (aux << 8) | (rear ? 1 << 16 : 0);
+        }
         boolean shoulder(){return (face&64)!=0;}
         boolean chat(){return (aux & 0x40) != 0;}
     }

@@ -1,26 +1,43 @@
 # Joy-Con 2 Driver for Android
 
-Unofficial preview for the AYN Thor. The goal is to set up your Joy-Cons once and play in Android games without opening a controller screen again.
+Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. No root or firmware changes are required.
 
-**No public release yet.** On the Thor, pressing a button after a restart worked with a temporary system change. The standard Android connection still needs SYNC. We are holding the Obtainium release until the same download can reconnect on its own. See the [hardware results and release checks](docs/technical/release.md).
+**To reconnect, hold SYNC on each Joy-Con until the lights move.** You can do both at the same time. The driver listens in the background with setup closed. On Thor firmware 377, tapping a regular button such as A does not reliably reconnect a controller.
 
-## Setup for testers
+## Install
 
-1. Turn on Android Bluetooth. Open Joy-Con 2 Driver, tap **Start** and allow Nearby devices.
-2. Keep setup open. Hold the small round **SYNC** button on the inside edge of one Joy-Con until the lights move. Repeat for the other. Keep the sticks centered until the driver sees both.
-3. Close setup. Select a controller in your game if needed. The driver remembers one left and one right controller. To replace them, clear the driver's storage and repeat setup. This also clears your layout.
+In [Obtainium](https://github.com/ImranR98/Obtainium), tap **Add App** and paste this URL. Choose **Add**, then **Install**.
 
-Bluetooth off pauses listening. **Stop** disables automatic listening until you tap **Start**. The driver requests background startup after restart or update if listening is enabled and at least one controller is saved.
+```text
+https://github.com/jeannen/joycon2-driver
+```
 
-## Check button reconnect
+You can also [download the APK directly](https://github.com/jeannen/joycon2-driver/releases/latest/download/joycon2-driver.apk).
 
-Choose **Reconnect → Left** or **Reconnect → Right**. Tap **Test** to disconnect that side. When the lights go out, tap **↑** on the left or **A** on the right. Open **Reconnect** again to see the result. If the connection fails, hold **SYNC** to resume play.
+## First setup
 
-**Change console** replaces the console saved on that Joy-Con. Only use this option if you want the Joy-Con to remember this Thor. Connect with **SYNC** first, select the side, then verify the Thor’s Bluetooth address in Settings before you tap **Replace pairing**. Saving the address alone does not fix reconnect on firmware 377.
+If another Joy-Con driver is running, stop its listener before you start this one.
 
-## Controls
+1. Turn on Bluetooth. Open Joy-Con 2 Driver, go to **Settings → Driver** and turn it on. Allow Nearby devices.
+2. Keep setup open. Hold the small round **SYNC** button between SL and SR on each Joy-Con until its lights move. Release and keep both sticks centered until the driver sees both.
+3. On the Thor, open **Thor settings → Whitelist application → ⋮ → Add whitelist**. Select **Joy-Con 2 Driver** and tap **Save**.
+4. Open your game. Select a controller in the game if needed.
 
-Hold **C** for three seconds and release it. Choose a layout within ten seconds.
+You can close setup and use **Clear all** in Recents. The driver keeps running. If you use **Force stop** in Android settings, reopen Joy-Con 2 Driver and turn it on in **Settings**.
+
+The driver remembers one left and one right controller. To replace them, clear the driver's storage and repeat setup. This also clears your layout.
+
+When Bluetooth is off, the driver waits for you to turn it on. To stop listening, select **Settings → Driver → Turn off**. After a restart or update, the driver resumes if it’s on, Nearby devices is allowed and you’ve saved at least one controller.
+
+## Test buttons and sticks
+
+The picture highlights the buttons you press. The button name can differ from the label on your Joy-Con when you hold it sideways.
+
+You can test HOME, Capture and button combinations without leaving the tester, taking a screenshot or changing players. Hold **B** for three seconds or tap **Back** to exit. Your shortcuts work again when you leave.
+
+## One or two players
+
+With both halves connected and out of the grip, hold **C** for three seconds and release it. Choose a layout within ten seconds.
 
 | What you want | What to press | Player lights |
 | --- | --- | --- |
@@ -28,9 +45,11 @@ Hold **C** for three seconds and release it. Choose a layout within ten seconds.
 | Two gamepads | SL and SR together on one Joy-Con, then on the other | First gets 1, second gets 2 |
 | Keep the current layout | Tap C again or let the timer expire | Unchanged |
 
-Attach both connected halves to the charging grip to join them. With **Give C to games** enabled, hold **− and +** together instead of C to select a layout.
+Attach both connected halves to the charging grip to join them. If you select **Settings → C button → Use in games**, hold **− and +** together instead of C to choose one or two players.
 
 HOME opens the Android home screen. Capture goes back. When playing as one gamepad, hold Capture and tap + for a screenshot. GL and GR send Button 1 and Button 2 on a separate input device. Some games may ignore them.
+
+Select the layout before you open your game. Some emulators require you to assign **Joy-Con 2 Pair** or **Joy-Con 2 P1** and **Joy-Con 2 P2** in controller settings. This version does not provide motion controls or rumble.
 
 ## Build
 
