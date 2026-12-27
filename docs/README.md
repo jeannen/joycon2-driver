@@ -3,7 +3,8 @@
 One Android package contains the setup screen, Bluetooth listener and gamepad driver. The [release checklist](technical/release.md) tracks what needs hardware testing.
 
 - [Bridge.java:51–62](../android/Bridge.java#L51) saves `putBoolean("listen",false)` on Stop. [Listening.java:5](../core/Listening.java#L5) checks `permitted && (fromSetup || (enabled && saved))` before startup.
-- [Session.java:168](../android/Session.java#L168) saves `putString("device"+index,reader.link.device.getAddress())` when input is ready. This record is local to the driver. It does not program a host address into a new Joy-Con.
+- [Session.java:179](../android/Session.java#L179) saves `putString("device"+index,reader.link.device.getAddress())` locally when input is ready.
+- [ReconnectSetup.java:97](../android/ReconnectSetup.java#L97) calls `link.remember(session,value)` after confirmation. [JoyRadio.java:155](../android/JoyRadio.java#L155) saves `putString("host"+index,address)` after the controller acknowledges the exchange. [Session.java:236](../android/Session.java#L236) checks `Protocol.targets(data,host)` on later button wakes if the host is known.
 - [Wake.java:6–7](../core/Wake.java#L6) checks `saved.equals(peer)` for a saved side and `setupVisible && sync` for an empty side. An address match filters nearby controllers. It cannot authenticate the sender.
 - [Pad.java:36](../android/Pad.java#L36) uses `new ProcessBuilder("/system/bin/uinput","-")`. The Thor prototype could register virtual gamepads this way. Access on other Android devices is unverified.
 

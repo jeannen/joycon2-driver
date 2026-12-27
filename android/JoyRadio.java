@@ -24,6 +24,10 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
     BluetoothGatt gatt;
     BluetoothGattCharacteristic output;
     volatile boolean closed;
+    volatile boolean pairing;
+    private volatile boolean repliesEnabled;
+    private final BlockingQueue<byte[]> pairingReplies = new ArrayBlockingQueue<>(2);
+    private final BlockingQueue<Integer> controlReplies = new ArrayBlockingQueue<>(1);
     private volatile long lastButtonChange, lastReport;
     private int previousButtons;
     private int shortReports;
@@ -36,6 +40,9 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
     @Override public void onConnectionStateChange(BluetoothGatt g,int status,int state){
         if(state==BluetoothProfile.STATE_CONNECTED && status==0) replies.offer("connected");
         if(state==BluetoothProfile.STATE_DISCONNECTED || status!=0) {
+            closed=true;
+            pairingReplies.offer(new byte[0]);
+            controlReplies.offer(-1);
             replies.offer("disconnected "+status);
             input.offer(new byte[0]);
         }
@@ -48,6 +55,9 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
     }
     @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int status){
         replies.offer(status==0?"subscribed":"subscription failed");
+    }
+    @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
+        if (pairing && CONTROL.equals(c.getUuid())) controlReplies.offer(status);
     }
     @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value){
         if (!closed && INPUT.equals(c.getUuid())) {
@@ -62,6 +72,10 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
             if (value.length >= 63) input.offer(value);
         }
         if (!closed && RESPONSE.equals(c.getUuid())) {
+            if (pairing && value.length > 0 && value[0] == 21) {
+                pairingReplies.offer(value.clone());
+                return;
+            }
             if (gripButtons.confirm(value)) log("Grip buttons enabled on side " + index);
             int slot = light.confirm(value);
             if (slot > 0) log("Light confirmed on side " + index + " for slot " + slot);
@@ -84,7 +98,8 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         if (output == null || !subscribe(in)) throw new IOException("Missing gamepad service");
         BluetoothGattCharacteristic response = service.getCharacteristic(RESPONSE);
         try {
-            if (!subscribe(response)) log("No command replies on side " + index);
+            repliesEnabled = subscribe(response);
+            if (!repliesEnabled) log("No command replies on side " + index);
         } catch (IOException e) {
             log("Light confirmation unavailable on side " + index + " " + e.getMessage());
         }
@@ -93,9 +108,64 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         Thread.sleep(500);
         write(new byte[]{12,-111,1,4,0,4,0,0,-1,0,0,0});
     }
-    void write(byte[] command) throws IOException {
-        if(closed || gatt.writeCharacteristic(output,command,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)!=0)
+    synchronized void write(byte[] command) throws IOException {
+        if(closed || pairing || gatt.writeCharacteristic(output,command,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)!=0)
             throw new IOException("Controller busy");
+    }
+    private BluetoothGattCharacteristic find(UUID uuid) throws IOException {
+        for (BluetoothGattService service : gatt.getServices()) {
+            BluetoothGattCharacteristic c = service.getCharacteristic(uuid);
+            if (c != null) return c;
+        }
+        throw new IOException("The controller has no pairing channel.");
+    }
+
+    private void checkSelection(Session session) throws IOException {
+        if (!Setup.visible || !Bridge.running || Bridge.stopping || closed || !syncing ||
+            !repliesEnabled || Bridge.current.get() != session || session.connected.get(index) != this) {
+            throw new IOException("Open setup and connect the selected Joy-Con with SYNC.");
+        }
+    }
+
+    // Send console commands only to the live link that the user approved.
+    void remember(Session session, String address) throws Exception {
+        byte[] host = Protocol.address(address);
+        byte[] peer = Protocol.address(device.getAddress());
+        if (host == null || peer == null || Arrays.equals(host,peer)) throw new IOException("Check the Bluetooth address.");
+        synchronized (this) {
+            checkSelection(session);
+            if (pairing) throw new IOException("Pairing already started.");
+            pairing=true;
+        }
+        try {
+            BluetoothGattCharacteristic control = find(CONTROL);
+            BluetoothGattCharacteristic commands = find(index == 0 ? PAIR_LEFT : PAIR_RIGHT);
+            controlReplies.clear();
+            pairingReplies.clear();
+            int result = gatt.writeCharacteristic(control,new byte[]{1,0},BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            if (result != 0 || !Integer.valueOf(0).equals(controlReplies.poll(3,TimeUnit.SECONDS))) {
+                throw new IOException("The Joy-Con did not start pairing.");
+            }
+            Pairing.remember(frame -> {
+                checkSelection(session);
+                int status = gatt.writeCharacteristic(commands,frame,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+                if (status != 0) throw new IOException("Controller busy.");
+                return pairingReplies.poll(3300,TimeUnit.MILLISECONDS);
+            }, host, peer);
+            session.prefs.edit().putString("host"+index,address).apply();
+        } finally {
+            pairing=false;
+            controlReplies.clear();
+            pairingReplies.clear();
+        }
+    }
+
+    synchronized void testWake(Session session) {
+        if (session != Bridge.current.get() || !Setup.visible || closed || pairing || Bridge.stopping ||
+            session.connected.get(index) != this) return;
+        if (!session.connected.compareAndSet(index,this,null)) return;
+        session.reconnect[index].begin();
+        gatt.disconnect();
     }
     boolean subscribe(BluetoothGattCharacteristic channel) throws Exception {
         if (channel == null || !gatt.setCharacteristicNotification(channel, true)) return false;
@@ -106,6 +176,7 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         return true;
     }
     void updateGrip(boolean attached, long time) {
+        if (pairing || closed) return;
         byte[] command = gripButtons.next(attached, time);
         if (command == null) return;
         try {
@@ -115,6 +186,7 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         }
     }
     void updateLight(int slot, long time) {
+        if (pairing || closed) return;
         byte[] command = light.next(slot, time);
         if (command == null) return;
         try {

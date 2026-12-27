@@ -12,6 +12,12 @@ Unofficial preview for the AYN Thor. The goal is to set up your Joy-Cons once an
 
 Bluetooth off pauses listening. **Stop** disables automatic listening until you tap **Start**. The driver requests background startup after restart or update if listening is enabled and at least one controller is saved.
 
+## Check button reconnect
+
+Choose **Reconnect → Left** or **Reconnect → Right**. Tap **Test** to disconnect that side. When the lights go out, tap **↑** on the left or **A** on the right. Open **Reconnect** again to see the result. If the connection fails, hold **SYNC** to resume play.
+
+**Change console** replaces the console saved on that Joy-Con. Only use this option if you want the Joy-Con to remember this Thor. Connect with **SYNC** first, select the side, then verify the Thor’s Bluetooth address in Settings before you tap **Replace pairing**. Saving the address alone does not fix reconnect on firmware 377.
+
 ## Controls
 
 Hold **C** for three seconds and release it. Choose a layout within ten seconds.
