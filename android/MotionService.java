@@ -1,94 +1,36 @@
 package dev.joycon2.driver;
-import android.os.*;
-import android.content.*;
-import android.util.Log;
-import java.lang.Process;
-import rikka.shizuku.Shizuku;
-import android.net.*;
-import android.os.FileObserver;
+
+import android.net.LocalSocket;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import java.io.*;
-import java.nio.*;
-import java.util.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import org.json.*;
 
 
-public final class MotionService extends Binder {
-    private static final String TAG="JoyConMotion";
-    private final Context context;
-    private volatile Process hid;
-
-    public MotionService(Context context) {
-        this.context=context;
-        new Thread(this::run,"Peanuts motion").start();
-    }
-
-    static boolean allowed(){
-        try {
-            return Shizuku.pingBinder() && Shizuku.getUid()==2000 &&
-                Shizuku.checkSelfPermission()==android.content.pm.PackageManager.PERMISSION_GRANTED;
-        } catch(RuntimeException e){return false;}
-    }
-
-    static final class Connection implements ServiceConnection {
-        private Shizuku.UserServiceArgs service;
-        private volatile boolean ready, lost;
+final class MotionService {
+    static final class Connection {
         private long next;
-        private CombinedPad offline;
-        @Override public void onServiceConnected(ComponentName component, IBinder binder){
-            ready=binder!=null && binder.pingBinder();
+        private CombinedPad pending;
+
+        CombinedPad connect(long time) {
+            if (time < next || !EdenService.supported()) return null;
+            next = time + 250;
+            if (pending == null || !pending.live) pending = CombinedPad.startOffline();
+            if (pending == null || !pending.ready || !CombinedPad.hasSensors()) return null;
+            CombinedPad result = pending;
+            pending = null;
+            return result;
         }
-        @Override public void onServiceDisconnected(ComponentName component){
-            ready=false;
-            lost=true;
-        }
-        CombinedPad connect(Context context,long time){
-            if(time<next)return null;
-            next=time+250;
-            if(service!=null && lost){
-                close();
-                return null;
-            }
-            if(service==null){
-                if (offline != null && !offline.live) offline = null;
-                if (offline == null && EdenService.supported()) offline = CombinedPad.startOffline();
-                if (offline != null) {
-                    if (!offline.ready || !CombinedPad.hasSensors()) return null;
-                    CombinedPad result = offline;
-                    offline = null;
-                    return result;
-                }
-                if (!allowed()) return null;
-                service=new Shizuku.UserServiceArgs(new ComponentName(context,MotionService.class))
-                    .daemon(false).processNameSuffix("motion").version(2);
-                ready=lost=false;
-                try{Shizuku.bindUserService(service,this);}
-                catch(RuntimeException error){Log.w(TAG,"Motion service unavailable",error);close();next=time+5000;}
-            }
-            return ready && CombinedPad.hasSensors() ? CombinedPad.connect() : null;
-        }
-        void close(){
-            if (offline != null) {
-                offline.close();
-                offline = null;
-            }
-            if(service==null)return;
-            try { Shizuku.unbindUserService(service,this,true); }
-            catch(RuntimeException ignored){}
-            service=null;
-            ready=false;
+
+        void close() {
+            if (pending != null) pending.close();
+            pending = null;
+            next = 0;
         }
     }
 
-    @Override protected boolean onTransact(int code,Parcel in,Parcel out,int flags) throws RemoteException{
-        if(code==16777115) {
-            if(hid!=null)hid.destroy();
-            System.exit(0);
-            return true;
-        }
-        return super.onTransact(code,in,out,flags);
-    }
     static final String NAME=CombinedPad.NAME;
     static volatile OutputStream reply;
     static volatile boolean motion;
@@ -109,16 +51,6 @@ public final class MotionService extends Binder {
                 }catch(JSONException ignored){}
             }
         }catch(IOException ignored){}
-    }
-    static String findSensor() throws Exception {
-        File[] devices=new File("/sys/class/input").listFiles();
-        if(devices!=null)for(File d:devices) {
-            if(!d.getName().startsWith("event"))continue;
-            try(BufferedReader f=new BufferedReader(new FileReader(new File(d,"device/name")))){
-                if((NAME+" Motion Sensors").equals(f.readLine()))return "/dev/input/"+d.getName();
-            }catch(IOException ignored){}
-        }
-        throw new IOException("No motion input");
     }
     static boolean complete(){
         for(int id:InputDevice.getDeviceIds()){
@@ -166,40 +98,4 @@ public final class MotionService extends Binder {
         if (!complete()) throw new IOException("Cannot combine sensors and sticks");
     }
 
-    private void run(){
-        try {
-            if(android.os.Process.myUid()!=2000)throw new IOException("Expected Shizuku in ADB mode");
-            int uid=context.getPackageManager().getPackageUid(context.getPackageName(),0);
-            if(uid<10000)throw new IOException("Driver unavailable");
-            hid=new ProcessBuilder("/system/bin/hid","-").redirectErrorStream(true).start();
-            new Thread(()->watchRumble(hid.getInputStream())).start();
-            try(PrintStream pipe=new PrintStream(hid.getOutputStream(),true);
-                InputStream profile=context.getAssets().open("sony_dualsense_usb_register.json")){
-                register(pipe,profile);
-                // The Thor opens the sensor during device discovery. Peanuts may already
-                // be in a game on reconnect, so keep watching the sensor across launch.
-                String path=findSensor();
-                FileObserver observer=new FileObserver(path,FileObserver.OPEN|FileObserver.CLOSE_NOWRITE|FileObserver.CLOSE_WRITE){
-                    public void onEvent(int event,String name){
-                        boolean active=(event&FileObserver.OPEN)!=0;
-                        Log.i(TAG,"Motion reader "+active);
-                        signal(active?1:0);
-                    }
-                };
-                observer.startWatching();
-                try(LocalServerSocket server=new LocalServerSocket("joycon2.motion.peanuts.v1")){
-                    Log.i(TAG,"Controller ready");
-                    while(true)try(LocalSocket s=server.accept()){
-                        if(s.getPeerCredentials().getUid()!=uid)continue;
-                        stream(s,pipe);
-                        break;
-                    }catch(EOFException finished){break;}
-                }finally{observer.stopWatching();}
-            }
-        }catch(Exception e){Log.w(TAG,"Motion stopped",e);}
-        finally{
-            if(hid!=null)hid.destroy();
-            System.exit(0);
-        }
-    }
 }

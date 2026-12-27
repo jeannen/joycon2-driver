@@ -246,7 +246,7 @@ final class Session implements AutoCloseable {
             outputs=desired;
         }
         if (startup.preparing()) {
-            combined=motionLink.connect(context,time);
+            combined=motionLink.connect(time);
             if(combined!=null){
                 startup.update(true,true,time);
                 outputs=Grip.PAIR;

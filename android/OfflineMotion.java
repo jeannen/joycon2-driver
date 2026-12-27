@@ -11,7 +11,7 @@ import java.util.zip.ZipFile;
 public final class OfflineMotion {
     static final String ADDRESS = "dev.joycon2.driver.motion.v1";
     private static final String VM = "/system/bin/app_process";
-    private static final int HID_GROUP = 3011;
+    static final int HID_GROUP = 3011;
     private static final String TAG = "OfflineMotion";
     private static final String DIRECTORY = "/data/user_de/0/dev.joycon2.driver/files";
 

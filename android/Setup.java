@@ -17,9 +17,11 @@ public final class Setup extends Activity {
     private static final int AQUA=0xff55f5dd, LINE=0xff707070;
     private static final int MATCH=-1, WRAP=-2;
     private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
-    private enum Page { MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, MOTION, MOUSE }
+    private enum Page { WELCOME, GYRO, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, MOTION, MOUSE }
     private TextView gyro;
-    private boolean offline;
+    private Page motionParent = Page.MOTION;
+    private boolean inSettings;
+    private TextView connectValue;
     private Page page = Page.MENU;
     private final ArrayList<View> options = new ArrayList<>();
     private int selected;
@@ -33,7 +35,7 @@ public final class Setup extends Activity {
     private ControllerView picture;
     private LinearLayout list;
     private ScrollView scroll;
-    private TextView title, status, caption, hint, select, back, power, cValue, key, stick, motionValue;
+    private TextView title, status, caption, hint, select, back, power, cValue, key, stick;
     private String lastHeading;
     private boolean gameC() { return prefs.getBoolean("gameC", false); }
 
@@ -105,7 +107,9 @@ public final class Setup extends Activity {
         root.addView(bottom,MATCH,px(49));
         setContentView(root);
         if (!Bridge.running) cursor[Page.MENU.ordinal()] = 1;
-        open(Page.MENU);
+        boolean welcome = prefs.getBoolean("welcome",!prefs.contains("listen"));
+        if (welcome) prefs.edit().putBoolean("welcome",true).apply();
+        open(welcome ? Page.WELCOME : Page.MENU);
     }
 
     private int px(float dp) { return Math.round(dp*unit); }
@@ -158,6 +162,22 @@ public final class Setup extends Activity {
         select.setVisibility(View.GONE);
         back.setText("Ⓑ  Back");
         switch (page) {
+            case WELCOME:
+                title.setText("Set up your Joy-Cons");
+                connectValue = row("Connect Joy-Cons","",() -> {
+                    if (!Bridge.running) start();
+                    else Toast.makeText(this,"Hold SYNC on each Joy-Con.",Toast.LENGTH_SHORT).show();
+                });
+                if (EdenService.supported()) {
+                    row("Keep the driver running",null,this::openThorSettings);
+                    detail("","In Whitelist application, choose ⋮ → Add whitelist. Select Joy-Con 2 Driver and save.");
+                }
+                if (supportsMotion()) motionRow();
+                row("Done",null,this::finishWelcome);
+                break;
+            case GYRO:
+                motionSetup();
+                break;
             case MENU:
                 title.setText("Controllers");
                 row("Test buttons and sticks",null,() -> open(Page.TEST));
@@ -179,22 +199,8 @@ public final class Setup extends Activity {
                 break;
             case MOTION:
                 title.setText("Motion and vibration");
-                if (EdenService.supported()) {
-                    offline = CombinedPad.offlineAvailable();
-                    boolean enabled=prefs.getBoolean("peanutsMotion",false);
-                    motionValue=row("Motion in Peanuts","",()->{
-                        if(!enabled && !offline && !rikka.shizuku.Shizuku.pingBinder()){
-                            android.widget.Toast.makeText(this,"Start Shizuku first.",android.widget.Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        prefs.edit().putBoolean("peanutsMotion",!enabled).apply();
-                        if(!enabled && !offline && !MotionService.allowed()) rikka.shizuku.Shizuku.requestPermission(81);
-                        open(Page.MOTION);
-                    });
-                    if ("dev.joycon2.driver".equals(getPackageName()))
-                        row("Offline motion",offline ? "Ready" : "Set up",() -> OfflineSetup.show(this));
-                    detail("Motion","Enable the driver in Accessibility. Use offline motion or start Shizuku. Connect both Joy-Cons before opening the game. Press L + R in Peanuts.");
-                } else detail("Motion","Compatible games can use the right Joy-Con when you play with both as one controller.");
+                if (supportsMotion()) motionRow();
+                else detail("Motion","Compatible games can use the right Joy-Con when you play with both as one controller.");
                 boolean vibration = prefs.getBoolean("rumble",true);
                 row("Game vibration",vibration ? "On" : "Off",() -> {
                     prefs.edit().putBoolean("rumble",!vibration).apply();
@@ -293,6 +299,65 @@ public final class Setup extends Activity {
         render();
     }
 
+    private void finishWelcome() {
+        prefs.edit().putBoolean("welcome",false).apply();
+        open(Page.MENU);
+    }
+
+    private boolean supportsMotion() {
+        return EdenService.supported() && "dev.joycon2.driver".equals(getPackageName());
+    }
+
+    private void motionRow() {
+        boolean enabled = prefs.getBoolean("peanutsMotion",false);
+        boolean ready = EdenService.connected() && CombinedPad.offlineAvailable();
+        String value = ready ? (enabled ? "On" : "Off") : "Set up";
+        row("Motion controls",value,() -> {
+            motionParent = page;
+            open(Page.GYRO);
+        });
+    }
+
+    private void motionSetup() {
+        title.setText("Motion controls");
+        boolean available = CombinedPad.offlineAvailable();
+        boolean enabled = prefs.getBoolean("peanutsMotion",false);
+        if (!EdenService.connected()) {
+            detail("Allow game detection","In Accessibility, turn on Joy-Con 2 Driver · Peanuts and Eden. Then come back here.");
+            row("Open Accessibility",null,() -> openSettings(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+            detail("","This lets the driver see when Peanuts is open. It also lets the driver switch Player 1 in Eden.");
+        } else if (!available) {
+            detail("One-time setup","The Thor starts motion controls after each restart. This requires administrator access at startup. The helper gives it up before reading your controls.");
+            row("Enable motion controls",null,() -> OfflineSetup.save(this,true));
+            detail("","Only run the file you save here. Skip this step if you already use another startup script.");
+        } else {
+            row("Motion controls",enabled ? "On" : "Off",() -> {
+                prefs.edit().putBoolean("peanutsMotion",!enabled).apply();
+                open(Page.GYRO);
+            });
+            detail("Aim in Peanuts","Connect both Joy-Cons at Home. Wait for both Player 1 lights, then start the game. Press L + R on the Players screen.");
+        }
+        if (available || prefs.getBoolean("motionSetupSaved",false))
+            row("Remove motion setup",null,() -> OfflineSetup.confirmRemoval(this));
+        row("Back",null,this::goBack);
+    }
+
+    void openThorSettings() {
+        Intent intent = new Intent();
+        intent.setClassName("com.odin.settings","com.ro.settings.activity.MainSettingsActivity");
+        openSettings(intent);
+    }
+
+    private void openSettings(Intent intent) {
+        inSettings = true;
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            inSettings = false;
+            Toast.makeText(this,"Open Settings on the Thor to continue.",Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void chooseC(boolean value) {
         prefs.edit().putBoolean("gameC",value).apply();
         goBack();
@@ -348,6 +413,12 @@ public final class Setup extends Activity {
 
     private void goBack() {
         switch (page) {
+            case WELCOME:
+                finishWelcome();
+                break;
+            case GYRO:
+                open(motionParent);
+                break;
             case MENU:
                 if (isTaskRoot()) finishAndRemoveTask();
                 else finish();
@@ -391,6 +462,14 @@ public final class Setup extends Activity {
         String help = Bridge.hint;
         status.setText(sides == 3 ? "2 connected" : sides != 0 ? "1 connected" :
             Bridge.running && session != null ? "Looking for controllers" : "");
+        if (page == Page.WELCOME && !Bridge.running && heading.equals("Driver off")) {
+            heading = "Connect your Joy-Cons";
+            help = "Turn on Bluetooth. Select Connect Joy-Cons and allow Nearby devices.";
+        }
+        if (page == Page.GYRO) {
+            heading = "Aim with the right Joy-Con";
+            help = "Motion is optional. You can use the buttons and sticks without it.";
+        }
         caption.setText(heading);
         if (!Bridge.battery.isEmpty()) help = Bridge.battery + (help.isEmpty() ? "" : ". " + help);
         hint.setText(help);
@@ -399,8 +478,8 @@ public final class Setup extends Activity {
             power.setText(Bridge.running ? "On" : "Off");
             cValue.setText(gameC() ? "In games" : "One or two players");
         }
-        if (page == Page.MOTION && motionValue!=null)
-            motionValue.setText(!prefs.getBoolean("peanutsMotion",false) ? "Off" : (offline || MotionService.allowed()) ? "On" : "Waiting");
+        if (page == Page.WELCOME)
+            connectValue.setText(sides == 3 ? "Connected" : Bridge.running ? "Listening" : "Start");
         if (page == Page.TEST)
             gyro.setText((sides & 2) == 0 ? "Disconnected" : "Gyro   " + session.motionSpeed + "°/s");
         if (page == Page.TEST && Bridge.shortcut != null) {
@@ -444,6 +523,10 @@ public final class Setup extends Activity {
 
     @Override protected void onResume(){
         super.onResume();
+        if (inSettings) {
+            inSettings = false;
+            open(page);
+        }
         visible = true;
         testing = page == Page.TEST;
         refresh.run();
@@ -461,7 +544,7 @@ public final class Setup extends Activity {
     @Override protected void onStop(){
         super.onStop();
         // Remove the setup task, including a card left by a previous version.
-        if (!requestingPermission && !isChangingConfigurations() && !isFinishing()) {
+        if (!requestingPermission && !inSettings && !isChangingConfigurations() && !isFinishing()) {
             if (isTaskRoot()) finishAndRemoveTask();
             else finish();
         }

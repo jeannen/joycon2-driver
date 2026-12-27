@@ -1,5 +1,11 @@
 # Release checks
 
+## 0.1.8 on Thor firmware 377
+
+The driver now uses only the local controller helper. The signed APK contains no Shizuku permission, provider, library or fallback socket. All 24 checks passed. The installer, removal script and controller profile match 0.1.7 byte for byte. Existing installations with the local helper can keep it.
+
+A separate preview on the Thor showed the first-run layout and both links opened the correct settings. We returned to the driver without granting new permissions. This check did not include a factory reset or a new administrator task.
+
 ## 0.1.7 on Thor firmware 377
 
 The signed download has SHA-256 `d6081cd4a0813edea7c7e493a3467f1944cfed1272e826cb4e8904ae388840e3`. All 24 driver checks passed. The removal file removed the previous test task and its saved copy. The driver then generated a fresh setup file. The copy it installed matched the signed download.

@@ -1,6 +1,6 @@
 # Joy-Con 2 Driver for Android
 
-Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. Buttons and sticks work without root. The optional offline gyro setup uses the Thor’s administrator mode.
+Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. Buttons and sticks work without root. The optional motion setup for Peanuts uses the Thor’s administrator mode.
 
 **To reconnect, hold SYNC on each Joy-Con until the lights move.** You can do both at the same time. The driver listens in the background with setup closed. On Thor firmware 377, tapping a regular button such as A does not reliably reconnect a controller.
 
@@ -18,14 +18,14 @@ You can also [download the APK directly](https://github.com/jeannen/joycon2-driv
 
 If another Joy-Con driver is running, stop its listener before you start this one.
 
-1. Turn on Bluetooth. Open Joy-Con 2 Driver, go to **Settings → Driver** and turn it on. Allow Nearby devices.
-2. Keep setup open. Hold the small round **SYNC** button between SL and SR on each Joy-Con until its lights move. Release and keep both sticks centered until the driver sees both.
-3. On the Thor, open **Thor settings → Whitelist application → ⋮ → Add whitelist**. Select **Joy-Con 2 Driver** and tap **Save**.
-4. Open your game. Select a controller in the game if needed.
+1. Turn on Bluetooth. Open Joy-Con 2 Driver, select **Connect Joy-Cons** and allow **Nearby devices**. If you already finished setup, use **Settings → Driver**.
+2. Hold the small round **SYNC** button between SL and SR on each Joy-Con until the lights move. Release and keep both sticks centered until the driver sees both.
+3. Select **Keep the driver running**. In **Thor settings → Whitelist application → ⋮ → Add whitelist**, select **Joy-Con 2 Driver** and tap **Save**. Go back to the driver.
+4. To aim in Peanuts, select [**Motion controls**](#motion-controls). Otherwise select **Done** and open your game.
 
 You can close setup and use **Clear all** in Recents. The driver keeps running. If you use **Force stop** in Android settings, reopen Joy-Con 2 Driver and turn it on in **Settings**.
 
-The driver remembers one left and one right controller. To replace them, clear the driver's storage and repeat setup. This also clears your layout.
+The driver remembers one left and one right controller. To replace them, [remove motion setup](#remove-motion-setup) if enabled, clear the driver's storage and repeat setup. This also clears your layout.
 
 When Bluetooth is off, the driver waits for you to turn it on. To stop listening, select **Settings → Driver → Turn off**. After a restart or update, the driver resumes if it’s on, Nearby devices is allowed and you’ve saved at least one controller.
 
@@ -63,32 +63,29 @@ Check the gyro under **Test buttons and sticks**. Motion reporting stops when yo
 
 On Thor firmware 377, use the right Joy-Con to aim in Zelda. Peanuts Native 0.2.3 shows a PlayStation icon because the driver uses that controller format for motion and sticks.
 
-Enable **Joy-Con 2 Driver · Peanuts and Eden** in Android **Accessibility**. This lets the driver detect Home and Peanuts. It also enables the Eden behavior below. Choose one setup.
+#### Motion controls
 
-#### Offline motion
+Choose **Motion controls** during first setup or under **Settings → Motion and vibration**. If it already says **On**, [start the game](#start-the-game). If it says **Off**, open it and switch it on.
 
-This option works without Wi-Fi or Shizuku. It uses the Thor’s **Run script as Root** feature. Administrator commands can affect the whole device. A bad startup script can prevent the Thor from starting. Only run the file you just saved from a build you trust. If you already use a startup script, use Shizuku instead.
+If it says **Set up**, follow the steps on screen. The Thor uses administrator access at startup. A bad startup script can prevent the device from starting. Run only the file you just saved from a build you trust. Skip motion if you already use another startup script.
 
-1. In Joy-Con 2 Driver, open **Settings → Motion and vibration → Offline motion → Save setup file**.
-2. In **Thor settings → Run script as Root**, select **InstallJoyMotion.sh** from Downloads. Tap **Run**, then restart the Thor.
-3. Check that **Offline motion** says **Ready**. The Thor can say “Run script completed” even when setup fails. Delete the downloaded script after setup.
+1. If prompted, select **Open Accessibility**. Turn on **Joy-Con 2 Driver · Peanuts and Eden**, then go back. This lets the driver detect Peanuts and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden).
+2. Choose **Enable motion controls**. The driver saves a file to Downloads. Tap **Open Thor settings**.
+3. Scroll down to **Run script as Root**. Select the file shown by the driver, usually **InstallJoyMotion.sh**. Tap **Run** and restart the Thor.
+4. Check that **Motion controls** says **On**. The Thor can display “Run script completed” even if setup failed. Delete the downloaded file once you confirm it worked.
 
-The Thor starts a verified copy of the motion helper at boot. It gives up administrator access before it handles controller input. The helper keeps permission to create virtual controllers. Ordinary app updates leave this copy in place.
+The Thor starts a verified copy of the motion helper at boot. The helper gives up administrator access before handling input. It keeps permission to create virtual controllers. App updates leave this copy in place.
 
-**Before uninstalling or clearing storage**, use **Offline motion → Save removal file**. Run **RemoveJoyMotion.sh** the same way and restart. This removes the startup task and its saved copy. Uninstalling the app alone leaves those files behind. To update the helper itself, remove it first, then repeat setup.
+#### Remove motion setup
 
-#### Shizuku
-
-Install [Shizuku](https://github.com/RikkaApps/Shizuku/releases) and follow its [wireless debugging guide](https://shizuku.rikka.app/guide/setup/). In the driver, turn on **Settings → Motion and vibration → Motion in Peanuts**. Grant access only if you trust the driver. This lets it run Android debugging tools, including tools that simulate input. To revoke access, use **Authorized applications** in Shizuku.
-
-[Shizuku 13.6](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0) can start on trusted Wi-Fi after a restart. If it does not, open Shizuku and tap **Start** under wireless debugging.
+Before uninstalling the driver or clearing storage, open **Settings → Motion and vibration → Motion controls → Remove motion setup**. Tap **Save removal file**, run **RemoveJoyMotion.sh** the same way and restart. Uninstalling the app alone leaves the startup task and its saved copy behind.
 
 #### Start the game
 
 1. At Home, hold **SYNC** on each Joy-Con. Use the two halves as one controller. Wait for both lights to settle on Player 1, then open the game.
 2. On the Players screen, press **L + R** together. Check that Player 1 says **Joy-Con 2**. Move the right Joy-Con when the game lets you aim.
 
-If the driver says **Motion unavailable**, buttons and sticks still work. Check that offline motion says **Ready** or that Shizuku is running. If you connected during play, save and restart the game with the Joy-Cons connected. Peanuts 0.2.3 can miss the gyro when a controller connects late. The [optional Peanuts patch](patches/peanuts/) is for emulator developers.
+If the driver says **Motion unavailable**, buttons and sticks still work. Check that **Motion controls** says **On**. If you connected during play, save and restart the game with the Joy-Cons connected. Peanuts 0.2.3 can miss the gyro when a controller connects late. The [optional Peanuts patch](patches/peanuts/) is for emulator developers.
 
 ### Switch back to the Thor in Eden
 
@@ -102,7 +99,7 @@ Rest either Joy-Con on a table with SL and SR facing down. Slide it to move the 
 
 ## Build
 
-Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. Install `curl`, `zip`, `unzip` and `shasum`. The first build downloads the Shizuku libraries from Maven Central and checks their SHA-256 hashes against [shizuku.sha256](shizuku.sha256). See the [third-party notices](assets/NOTICE.txt).
+Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. Install `zip` and `shasum`. See the [third-party notices](assets/NOTICE.txt).
 
 ```sh
 bash check.sh

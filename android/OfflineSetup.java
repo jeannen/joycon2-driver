@@ -11,15 +11,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 final class OfflineSetup {
-    static void show(Setup activity) {
-        new AlertDialog.Builder(activity).setTitle("Offline motion")
-            .setMessage("The Thor can start motion without Shizuku or Wi-Fi. This uses administrator access at startup. It stops using that access before it reads your controls. Only run a file you save here.")
-            .setPositiveButton("Save setup file", (d,i) -> save(activity, true))
-            .setNeutralButton("Save removal file", (d,i) -> save(activity, false))
+    static void confirmRemoval(Setup activity) {
+        new AlertDialog.Builder(activity).setTitle("Remove motion setup?")
+            .setMessage("To stop motion temporarily, turn it off instead. Before uninstalling the driver, run the removal file and restart the Thor.")
+            .setPositiveButton("Save removal file",(d,i) -> save(activity,false))
             .setNegativeButton("Cancel",null).show();
     }
 
-    private static void save(Setup activity, boolean install) {
+    static void save(Setup activity, boolean install) {
         String action = install ? "Install" : "Remove";
         try {
             // Thor settings runs each line in a new shell. Use one command and
@@ -38,11 +37,13 @@ final class OfflineSetup {
             script += "|sh\n";
             if (script.length() > 255) throw new IOException("Setup line too long");
             String file = write(activity,action+"JoyMotion.sh",script);
-            if (install) activity.getSharedPreferences("pad",0).edit().putBoolean("peanutsMotion",true).apply();
-            new AlertDialog.Builder(activity).setTitle("Saved to Downloads")
-                .setMessage("In the Thor settings, choose Run script as Root. Select "+file+
-                    ", then restart the Thor. "+(install ? "If you already have a startup script, keep it. This file will leave it alone." : "This removes offline startup."))
-                .setPositiveButton("OK",null).show();
+            if (install) activity.getSharedPreferences("pad",0).edit()
+                .putBoolean("peanutsMotion",true).putBoolean("motionSetupSaved",true).apply();
+            new AlertDialog.Builder(activity).setTitle("Finish in Thor settings")
+                .setMessage("1. Scroll down to Run script as Root.\n2. Choose "+file+" in Downloads and tap Run.\n3. Restart the Thor."+
+                    (install ? "\n\nAfter restarting, check that Motion controls says On." : ""))
+                .setPositiveButton("Open Thor settings",(dialog,which) -> activity.openThorSettings())
+                .setNegativeButton("Later",null).show();
         } catch (Exception error) {
             Log.w("OfflineSetup","Could not save file",error);
             new AlertDialog.Builder(activity).setMessage("Could not save the file to Downloads.")

@@ -44,6 +44,10 @@ public final class EdenService extends AccessibilityService implements InputMana
         return "AYN Thor".equals(Build.MODEL) && "Thor_V1.0.0.377_20260206_165408_user".equals(Build.DISPLAY);
     }
 
+    static boolean connected() {
+        return active != null;
+    }
+
     static void driverChanged() {
         if (active != null) active.changed();
     }
