@@ -4,6 +4,7 @@ import java.util.Arrays;
 
 final class CombinedChecks {
     public static void main(String[] args) {
+        checkStartup();
         String app="dev.nxnative.android.peanuts", home="com.iisulauncher";
         MotionWindow ready=MotionWindow.OTHER.changed(0,home,"Main","another.launcher");
         assert ready==MotionWindow.READY;
@@ -51,5 +52,26 @@ final class CombinedChecks {
             assert (pad.update(v,null)[6]&255)==new int[]{40,72,24,136}[i];
         }
         System.out.println("OK: combined sticks, hat, ABXY, L+R, trigger and independent motion");
+    }
+
+    private static void checkStartup() {
+        MotionStartup setup = new MotionStartup();
+        assert setup.registration(Grip.PAIR) == Grip.PAIR;
+        for (long t : new long[]{0, 20, 400, 3000, 7900}) {
+            assert setup.update(true, false, t) == MotionStartup.State.PREPARING;
+            assert setup.registration(Grip.PAIR) == 0;
+        }
+        assert setup.update(true, true, 7901) == MotionStartup.State.READY;
+        assert setup.registration(Grip.PAIR) == Grip.PAIR;
+        assert setup.update(true, true, 11000) == MotionStartup.State.READY;
+        assert setup.update(true, false, 12000) == MotionStartup.State.PREPARING;
+        assert setup.update(true, false, 20000) == MotionStartup.State.FALLBACK;
+        assert setup.registration(Grip.PAIR) == Grip.PAIR;
+        assert setup.update(true, false, 60000) == MotionStartup.State.FALLBACK;
+        assert setup.update(false, false, 60001) == MotionStartup.State.NORMAL;
+        assert setup.update(true, false, 60002) == MotionStartup.State.PREPARING;
+        assert setup.update(false, false, 60003) == MotionStartup.State.NORMAL;
+        assert setup.registration(Grip.BOTH) == Grip.BOTH;
+        System.out.println("OK: no placeholder, slow startup, loss, stable fallback and split during setup");
     }
 }

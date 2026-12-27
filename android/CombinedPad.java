@@ -3,6 +3,9 @@ package dev.joycon2.driver;
 import java.io.*;
 import android.net.LocalSocket;
 import android.net.LocalSocketAddress;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.view.InputDevice;
 
 // The socket is local to the Thor. Accept the Shizuku shell identity only.
 final class CombinedPad implements AutoCloseable {
@@ -13,6 +16,20 @@ final class CombinedPad implements AutoCloseable {
     volatile boolean live=true, motion, vibrating;
     private boolean initial=true;
     private long nextSend;
+    // Verify the same two sensors Peanuts requests on this controller.
+    static boolean hasSensors() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device == null || !NAME.equals(device.getName())) continue;
+            if (!device.supportsSource(InputDevice.SOURCE_GAMEPAD)
+                    || !device.supportsSource(InputDevice.SOURCE_SENSOR)) continue;
+            SensorManager sensors = device.getSensorManager();
+            if (sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+                    && sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) return true;
+        }
+        return false;
+    }
+
     static CombinedPad connect() {
         CombinedPad pad=new CombinedPad();
         try {
