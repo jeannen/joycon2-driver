@@ -47,6 +47,8 @@ With both halves connected and out of the grip, hold **C** for three seconds and
 
 Attach both connected halves to the charging grip to join them. If you select **Settings → C button → Use in games**, hold **− and +** together instead of C to choose one or two players.
 
+When you hold a Joy-Con sideways, use **SL** and **SR**. By default, the driver ignores L, ZL, R and ZR in games. If a game needs those buttons, turn on **Settings → L, ZL, R and ZR when sideways**. This setting leaves paired controls and mouse clicks unchanged.
+
 HOME opens the Android home screen. Capture goes back. When playing as one gamepad, hold Capture and tap + for a screenshot. GL and GR send Button 1 and Button 2 on a separate input device. Some games may ignore them.
 
 Select the layout before you open your game. Some emulators require you to assign **Joy-Con 2 Pair** or **Joy-Con 2 P1** and **Joy-Con 2 P2** in controller settings.

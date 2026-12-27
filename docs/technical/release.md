@@ -1,5 +1,9 @@
 # Release checks
 
+## 0.1.9 on Thor firmware 377
+
+The sideways mapping checks cover both halves, SL and SR, the optional shoulder buttons, release of held buttons when the setting changes, and paired play. On the Thor, both controllers reconnected in two-player mode after the local test update. Android reported one press and release each for SL and SR during the left Joy-Con check, with no trigger events. The right half and the setting's On state were checked in software.
+
 ## 0.1.8 on Thor firmware 377
 
 The driver now uses only the local controller helper. The signed APK contains no Shizuku permission, provider, library or fallback socket. All 24 checks passed. The installer, removal script and controller profile match 0.1.7 byte for byte. Existing installations with the local helper can keep it.
