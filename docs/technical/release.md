@@ -20,6 +20,21 @@ The debug build on firmware 377 connected to the right Joy-Con with SYNC after o
 
 This checks the right controller with an existing pairing. First setup on an unused controller and the left controller still need hardware tests. The [simulated controller](../../tests/PairingChecks.java) checks the common exchange and failure cases. Automatic discovery must never replace a saved console.
 
+## Simultaneous button test on firmware 377
+
+Both Joy-Cons already knew the Thor. After registering both with SYNC in the debug build, we disconnected them, restarted listening and left setup. Pressing A and ↑ together triggered the temporary administrator helper. With immediate connection attempts, Android reported status 62 for both sides twice. The helper reported that the public address was ready 94 ms and 86 ms after the first wake of each attempt.
+
+We restored the prototype's delay in [Session.java:58](../../android/Session.java#L58), `if (!link.syncing) Thread.sleep(350);`, and repeated the test with the temporary helper. Times below are from the Thor log.
+
+| Side | Wake | Input | Elapsed | Light |
+| --- | --- | --- | --- | --- |
+| Left | 01:40:27.090 | 01:40:28.976 | 1.886 s | P1 |
+| Right | 01:40:27.161 | 01:40:29.227 | 2.066 s | P1 |
+
+The helper opened one address window at 01:40:27.177 and verified restoration at 01:40:28.869. Android registered one gamepad at 01:40:29.430. The helper exited at 01:40:29.438. Both sides showed **Button reconnect worked**. Bluetooth reported zero crashes. We removed the test build and restored the previous listener and Bluetooth state.
+
+This was one successful simultaneous wake with the helper. The delay alone does not select the Thor's address. The APK still needs a separate method to do that. This test did not cover a restart or an unrelated accessory connecting during the address change.
+
 ## Before publication
 
 Run these checks with the release package. The previous prototype results do not certify this package.
