@@ -14,7 +14,7 @@ public final class Setup extends Activity {
     static volatile boolean visible;
     static final int MINT=0xff68e9be, WHITE=0xfff1f6ff, GREY=0xffb3bfd0;
     TextView title,guide,keys,stick;
-    Button action;
+    Button action, reconnect;
 
     int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     TextView label(LinearLayout box,String value,int size,int color,int gap){
@@ -56,11 +56,17 @@ public final class Setup extends Activity {
         action.setBackground(bg);
         action.setTextColor(0xff102720);
         action.setOnClickListener(v->{if(Bridge.running) startService(new android.content.Intent(this,Bridge.class).setAction("stop")); else start();});
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(165),dp(48));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(125),dp(48));
         lp.topMargin=dp(16);
         LinearLayout actions=new LinearLayout(this);
-        lp.width=dp(125);
         actions.addView(action,lp);
+        reconnect = new Button(this);
+        reconnect.setText("Reconnect");
+        reconnect.setAllCaps(false);
+        reconnect.setOnClickListener(v -> ReconnectSetup.show(this));
+        LinearLayout.LayoutParams extra = new LinearLayout.LayoutParams(dp(144), dp(48));
+        extra.setMargins(dp(12),dp(16),0,0);
+        actions.addView(reconnect, extra);
         left.addView(actions);
         label(right,"BUTTON TEST",13,GREY,0).setLetterSpacing(.09f);
         keys=label(right,"Press a button",20,WHITE,10);
@@ -93,6 +99,7 @@ public final class Setup extends Activity {
                 Bridge.shortcut = null;
             }
             action.setText(Bridge.running?"Stop":"Start");
+            reconnect.setEnabled(Bridge.running && !Bridge.stopping && Bridge.current.get() != null);
             title.postDelayed(this,300);
         }
     };

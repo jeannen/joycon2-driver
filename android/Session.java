@@ -6,6 +6,7 @@ import android.bluetooth.le.*;
 import android.content.Context;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import static dev.joycon2.driver.JoyRadio.*;
 import static dev.joycon2.driver.Protocol.*;
 
@@ -21,6 +22,8 @@ final class Session implements AutoCloseable {
     boolean scanning;
     final long[] retryAt=new long[2];
     final Wake[] wake={new Wake(),new Wake()};
+    final Reconnect[] reconnect = {new Reconnect(), new Reconnect()};
+    final AtomicReferenceArray<JoyRadio> connected = new AtomicReferenceArray<>(2);
     final Buttons.Half[] halves={new Buttons.Half(),new Buttons.Half()};
     final Pad[] pads=new Pad[5];
     final Reader[] readers=new Reader[2];
@@ -63,6 +66,12 @@ final class Session implements AutoCloseable {
         }
     }
     void show(){
+        for (int i=0; i<2; i++) {
+            if (reconnect[i].result() == Reconnect.Result.WAITING) {
+                Bridge.status("Check reconnect", i == 0 ? "Tap ↑ on the left Joy-Con." : "Tap A on the right Joy-Con.");
+                return;
+            }
+        }
         if (grip.choosing()) {
             Bridge.status("Choose layout", "Release the buttons. L + R joins both. For two players press SL + SR on each. First gets P1. You have 10 seconds.");
             return;
@@ -165,6 +174,8 @@ final class Session implements AutoCloseable {
                 Bridge.shortcut = "Capture   ·   Back on release";
             if(!wasReady && half.ready) {
                 reader.receivedInput=true;
+                reconnect[index].input();
+                connected.set(index, reader.link);
                 prefs.edit().putString("device"+index,reader.link.device.getAddress()).apply();
                 wake[index]=new Wake();
                 log("Input active on side "+index);
@@ -181,6 +192,8 @@ final class Session implements AutoCloseable {
             if (grip.shortcuts.goHome) Bridge.shortcut = "HOME   ·   Home screen";
             if (grip.shortcuts.back) Bridge.shortcut = "Capture   ·   Back";
         }else if(reader.ended){
+            connected.compareAndSet(index, reader.link, null);
+            reconnect[index].lost();
             readers[index]=null;
             retryAt[index]=now()+(reader.link.syncing?1500:100);
             halves[index]=new Buttons.Half();
@@ -219,6 +232,14 @@ final class Session implements AutoCloseable {
         boolean setup=sync(data);
         if (!Wake.allowed(saved, result.getDevice().getAddress(), setup, Setup.visible)) return;
         if(!wake[i].accept(setup,matching,result.getTimestampNanos()/1000000L)) return;
+        byte[] host = Protocol.address(prefs.getString("host"+i,null));
+        if (!setup && host != null && !Protocol.targets(data,host)) {
+            reconnect[i].otherHost();
+            Bridge.status("Different console", "Hold SYNC on the "+(i==0?"left":"right")+" Joy-Con to connect it here.");
+            return;
+        }
+        reconnect[i].observed(setup);
+        if (!setup) Bridge.status("Connecting", "Waiting for input from the "+(i==0?"left":"right")+" Joy-Con.");
         log((i==0?"Left":"Right")+(setup?" SYNC":" remembered wake"));
         Reader reader=new Reader(new JoyRadio(result.getDevice(),i,setup));
         readers[i]=reader;
@@ -238,6 +259,7 @@ final class Session implements AutoCloseable {
     }
     @Override public void close(){
         scan(false);
+        for (int i = 0; i < 2; i++) connected.set(i,null);
         for(Reader r:readers) if(r!=null) r.interrupt();
         for(Reader r:readers) if(r!=null) {
             try {r.join(1200);} catch(InterruptedException ignored){}

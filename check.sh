@@ -7,3 +7,4 @@ trap 'rm -rf -- "$out"' EXIT
 javac --release 11 -d "$out" core/*.java tests/*.java
 java -ea -cp "$out" dev.joycon2.driver.Checks
 java -ea -cp "$out" dev.joycon2.driver.PairingChecks
+java -ea -cp "$out" dev.joycon2.driver.ReconnectChecks

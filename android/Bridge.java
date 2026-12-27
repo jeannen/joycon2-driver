@@ -4,12 +4,14 @@ import android.app.*;
 import android.content.*;
 import android.bluetooth.BluetoothAdapter;
 import android.os.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 
 public final class Bridge extends Service {
     static volatile String heading="Joy-Con 2";
     static volatile String hint="Keep Bluetooth on. Tap Start to find your Joy-Cons.";
     static volatile boolean running;
+    static final AtomicReference<Session> current = new AtomicReference<>();
     final Handler handler=new Handler(Looper.getMainLooper());
     Thread worker;
     static volatile boolean stopping;
@@ -84,7 +86,15 @@ public final class Bridge extends Service {
         status("Starting","Looking for Joy-Cons.");
         worker=new Thread(()->{
             String failure=null;
-            try(Session session=new Session(this)){session.run();}
+            try(Session session=new Session(this)){
+                if (Thread.currentThread().isInterrupted() || stopping) return;
+                current.set(session);
+                try {
+                    session.run();
+                } finally {
+                    current.compareAndSet(session, null);
+                }
+            }
             catch(Throwable e){
                 if(!stopping) {
                     android.util.Log.e("JoyConDriver","Session error",e);

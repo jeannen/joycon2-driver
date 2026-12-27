@@ -15,10 +15,7 @@ final class Pairing {
     }
 
     static void remember(Transport controller, byte[] host, byte[] peer) throws Exception {
-        if (host == null || peer == null || host.length != 6 || peer.length != 6 ||
-            Arrays.equals(host, peer) || Arrays.equals(host, new byte[6]) ||
-            Arrays.equals(host, new byte[]{2,0,0,0,0,0}) ||
-            Arrays.equals(host, new byte[]{-1,-1,-1,-1,-1,-1})) {
+        if (!Protocol.validAddress(host) || !Protocol.validAddress(peer) || Arrays.equals(host, peer)) {
             throw new IllegalArgumentException("A valid Bluetooth address is required.");
         }
         byte[] addresses = new byte[13];
