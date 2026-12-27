@@ -28,7 +28,8 @@ final class Session implements AutoCloseable {
     final Pad[] pads=new Pad[5];
     final Reader[] readers=new Reader[2];
     final android.content.SharedPreferences prefs;
-    int selected,active,outputs;
+    int selected,outputs;
+    volatile int active;
     Grip grip;
     Session(Context ctx){
         context=ctx;
@@ -75,22 +76,26 @@ final class Session implements AutoCloseable {
             }
         }
         if (grip.choosing()) {
-            Bridge.status("Choose layout", "Release the buttons. L + R joins both. For two players press SL + SR on each. First gets P1. You have 10 seconds.");
+            Bridge.status("One or two players?", "Release the buttons. Press L + R for one player or SL + SR on each Joy-Con for two.");
             return;
         }
         int ready=(halves[0].ready?1:0)|(halves[1].ready?2:0);
-        String heading=ready==3?"Both connected":ready==1?"Left connected":ready==2?"Right connected":"Listening";
-        if(active==4) heading="One controller";
-        if(active==3) heading=grip.playerOne==0?"P1 Left  •  P2 Right":"P1 Right  •  P2 Left";
-        if(active==1) heading="Left • sideways";
-        if(active==2) heading="Right • sideways";
-        String hint=ready==0?"Hold SYNC on each Joy-Con until its lights move. Keep both sticks centered.":
-            grip.gameC ? "Hold − and + together for 3 seconds to change layout." :
-            "Hold C for 3 seconds to change layout. Tap C again to cancel.";
-        if(ready==1 && active==0) hint="Hold SYNC on the right Joy-Con, or press SL + SR on the left to play sideways.";
-        if(ready==2 && active==0) hint="Hold SYNC on the left Joy-Con, or press SL + SR on the right to play sideways.";
-        if (ready != 3 && active != 0) hint="Connect the other Joy-Con to change layouts.";
-        Bridge.status(heading,hint);
+        if (ready == 0) {
+            Bridge.status("Connect your Joy-Cons","Hold SYNC on each Joy-Con until the lights flash. SYNC is between SL and SR.");
+        } else if (ready != 3) {
+            String other = ready == 1 ? "right" : "left";
+            String hint = "Hold SYNC on the " + other + " Joy-Con";
+            hint += active == 0 ? " or press SL and SR together to play sideways." : " to use both Joy-Cons.";
+            Bridge.status(ready == 1 ? "Left Joy-Con connected" : "Right Joy-Con connected",hint);
+        } else if (active == Grip.BOTH) {
+            Bridge.status("Two players","");
+        } else if (active == Grip.PAIR) {
+            Bridge.status("Player 1","");
+        } else {
+            String button = grip.gameC ? "− and + together" : "C";
+            Bridge.status(active == 1 ? "Left Joy-Con" : active == 2 ? "Right Joy-Con" : "Both connected",
+                "Hold " + button + " for 3 seconds to choose one or two players.");
+        }
     }
     void route() throws Exception {
         Buttons.Half l=halves[0],r=halves[1];
@@ -105,7 +110,7 @@ final class Session implements AutoCloseable {
         int previousRails = grip.rails;
         int previousFirst = grip.playerOne;
         long time = now();
-        int choice = grip.update(l, r, selected, time);
+        int choice = grip.update(l, r, selected, time, Setup.testing);
         if (choice == Grip.PAIR && selected != choice && l.inGrip(time) && r.inGrip(time))
             log("Charging grip detected on both sides");
         if (!wasChoosing && grip.choosing()) show();
@@ -170,10 +175,16 @@ final class Session implements AutoCloseable {
             int previousAux = half.aux;
             half.observeGrip(frame, now());
             half.read(frame,index==0);
-            if (index == 1 && !grip.gameC && ((previousAux ^ half.aux) & 64) != 0)
-                Bridge.shortcut = half.chat() ? "C   ·   Hold to choose layout" : "C   ·   Layout button";
-            if (index == 0 && ((previousAux ^ half.aux) & 32) != 0 && (half.aux & 32) != 0)
-                Bridge.shortcut = "Capture   ·   Back on release";
+            if (Setup.visible) reader.link.pressed = half.pressed();
+            if (Setup.testing) {
+                int changed = previousAux ^ half.aux;
+                if (index == 1 && !grip.gameC && (changed & 64) != 0)
+                    Bridge.shortcut = half.chat() ? "C pressed" : "C released";
+                if (index == 0 && (changed & 32) != 0)
+                    Bridge.shortcut = (half.aux & 32) != 0 ? "Capture pressed" : "Capture released";
+                if (index == 1 && (changed & 16) != 0)
+                    Bridge.shortcut = (half.aux & 16) != 0 ? "HOME pressed" : "HOME released";
+            }
             if(!wasReady && half.ready) {
                 reader.receivedInput=true;
                 reconnect[index].input();
@@ -190,9 +201,6 @@ final class Session implements AutoCloseable {
                 Bridge.lowBattery(index);
             }
             route();
-            if (grip.shortcuts.screenshot) Bridge.shortcut = "Capture + Plus   ·   Screenshot";
-            if (grip.shortcuts.goHome) Bridge.shortcut = "HOME   ·   Home screen";
-            if (grip.shortcuts.back) Bridge.shortcut = "Capture   ·   Back";
         }else if(reader.ended){
             connected.compareAndSet(index, reader.link, null);
             reconnect[index].lost();
@@ -203,7 +211,7 @@ final class Session implements AutoCloseable {
             show();
             if(!reader.link.syncing && !reader.receivedInput) {
                 String side=index==0?"left":"right";
-                Bridge.status("Hold SYNC","Android saw the "+side+" Joy-Con wake up. Hold its round SYNC button until the lights move.");
+                Bridge.status("Connect the "+side+" Joy-Con","Hold SYNC between SL and SR until the lights flash.");
             }
         }
     }

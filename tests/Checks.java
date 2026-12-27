@@ -2,6 +2,23 @@
 package dev.joycon2.driver;
 public class Checks {
     public static void main(String[] a){
+        TesterHold hold = new TesterHold();
+        hold.update(1,true,500);
+        hold.update(1,true,850);
+        hold.update(2,false,900);
+        assert hold.elapsed(3499) == 2999;
+        hold.update(1,false,3499);
+        assert hold.elapsed(3500) == 0;
+        hold.update(2,true,3600);
+        assert hold.elapsed(6600) == TesterHold.DURATION;
+        hold.reset();
+        assert hold.elapsed(6900) == 0;
+        Buttons.Half preview = new Buttons.Half();
+        preview.face = 4;
+        preview.aux = 64;
+        preview.rear = true;
+        assert preview.pressed() == 0x14004;
+        System.out.println("OK: physical buttons, short B, repeats, second device, hold threshold and cancellation");
         assert Listening.shouldStart(true, false, false, true);
         assert Listening.shouldStart(false, true, true, true);
         assert !Listening.shouldStart(false, false, true, true);
@@ -230,6 +247,11 @@ public class Checks {
         System.out.println("OK: order after timeout, one attached, stale signal, stable grip, removal");
         checkGripButtons();
         for (boolean gameC : new boolean[]{false,true}) checkShortcuts(gameC);
+        for (boolean gameC : new boolean[]{false,true}) {
+            checkTester(gameC,Grip.PAIR);
+            checkTester(gameC,Grip.BOTH);
+        }
+        System.out.println("OK: tester shows inputs without navigation, screenshots or player changes, then restores shortcuts");
     }
 
     static void checkGripButtons() {
@@ -274,6 +296,51 @@ public class Checks {
         assert normal.shortcuts.events(l,r,true,false).equals("1,256,0,");
         System.out.println("OK: grip command, retries, reattach, GL, GR, C, right stick overlap and detach");
     }
+    static void checkTester(boolean gameC, int layout) {
+        Grip grip = new Grip(gameC);
+        Shortcuts keys = grip.shortcuts;
+        Buttons.Half l = new Buttons.Half(), r = new Buttons.Half();
+        l.ready = r.ready = true;
+        boolean paired = layout == Grip.PAIR;
+        l.aux = 32;
+        r.aux = 16;
+        grip.update(l,r,layout,10,true);
+        assert keys.events(l,r,paired,grip.muted()).isEmpty();
+        assert l.pressed() == 32 << 8 && r.pressed() == 16 << 8;
+        r.aux = 2;
+        grip.update(l,r,layout,20,true);
+        assert !keys.screenshot && grip.menu == 2;
+        l.aux = r.aux = 0;
+        grip.update(l,r,layout,30,true);
+        assert !keys.back && !grip.muted();
+        l.aux = gameC ? 1 : 0;
+        r.aux = gameC ? 2 : 64;
+        grip.update(l,r,layout,40,true);
+        assert grip.update(l,r,layout,4040,true) == layout;
+        assert !grip.muted();
+        grip.update(l,r,layout,4050);
+        grip.update(l,r,layout,8050);
+        assert !grip.choosing();
+        l.aux = r.aux = 0;
+        grip.update(l,r,layout,8060);
+        // Releasing a button after leaving the tester must not navigate.
+        l.aux = 32;
+        r.aux = 16;
+        grip.update(l,r,layout,8100,true);
+        grip.update(l,r,layout,8200);
+        assert !keys.goHome;
+        l.aux = r.aux = 0;
+        grip.update(l,r,layout,8300);
+        assert !keys.back;
+        l.aux = 32;
+        r.aux = 16;
+        grip.update(l,r,layout,8400);
+        assert keys.goHome;
+        l.aux = r.aux = 0;
+        grip.update(l,r,layout,8500);
+        assert keys.back;
+    }
+
     static void checkShortcuts(boolean gameC) {
         Grip grip = new Grip(gameC);
         Shortcuts keys = grip.shortcuts;

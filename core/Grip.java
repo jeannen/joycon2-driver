@@ -7,6 +7,7 @@ final class Grip {
     private long pendingSince;
     private int pending;
     private boolean waitRelease, swallowMenu, armed;
+    private boolean leavingTest;
     final boolean gameC;
     final Shortcuts shortcuts = new Shortcuts();
     int rails, menu, playerOne;
@@ -34,13 +35,30 @@ final class Grip {
     }
 
     int update(Buttons.Half l, Buttons.Half r, int layout, long time) {
+        return update(l,r,layout,time,false);
+    }
+
+    int update(Buttons.Half l, Buttons.Half r, int layout, long time, boolean testing) {
         boolean both = l.ready && r.ready;
-        int pressed = shortcuts.update(l, r, layout, muted(), gameC, time);
+        int pressed = shortcuts.update(l, r, layout, testing || muted(), gameC, time);
         if (shortcuts.screenshot) pending = 0;
         int sides = (l.rail() ? 1 : 0) | (r.rail() ? 2 : 0);
         boolean chat = !gameC && r.chat();
         boolean released = !chat && (l.aux & 1) == 0 && (r.aux & 2) == 0 && ((l.face | r.face) & 112) == 0;
         menu = 0;
+        // Keep sending game inputs in the tester, but do not start or finish a player selection.
+        if (testing) {
+            deadline = rails = pending = 0;
+            heldSince = -1;
+            waitRelease = swallowMenu = armed = false;
+            leavingTest = !released;
+            menu = pressed;
+            return layout;
+        }
+        if (leavingTest) {
+            leavingTest = !released;
+            return layout;
+        }
         if (layout != PAIR && both && l.inGrip(time) && r.inGrip(time)) return finish(PAIR);
         if (choosing()) {
             if (!both || time >= deadline) return finish(layout);

@@ -8,12 +8,13 @@ import java.util.concurrent.atomic.AtomicReference;
 
 
 public final class Bridge extends Service {
-    static volatile String heading="Joy-Con 2";
-    static volatile String hint="Keep Bluetooth on. Tap Start to find your Joy-Cons.";
+    static volatile String heading="Driver off";
+    static volatile String hint="Open Settings and turn on the driver.";
     static volatile boolean running;
     static final AtomicReference<Session> current = new AtomicReference<>();
     final Handler handler=new Handler(Looper.getMainLooper());
     Thread worker;
+    private boolean destroyed;
     static volatile boolean stopping;
     static volatile String battery="";
     static volatile String shortcut;
@@ -66,8 +67,8 @@ public final class Bridge extends Service {
         manager.createNotificationChannel(new NotificationChannel("joy","Controller mode",NotificationManager.IMPORTANCE_LOW));
         PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,Setup.class),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,2,new Intent(this,Bridge.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
-        Notification note=new Notification.Builder(this,"joy").setContentTitle("Joy-Con 2 Driver is active")
-            .setContentText("Tap to see your connected controllers.").setSmallIcon(android.R.drawable.ic_media_play)
+        Notification note=new Notification.Builder(this,"joy").setContentTitle("Joy-Con 2 Driver")
+            .setContentText("Listens only while Bluetooth is on. Tap to check controllers.").setSmallIcon(android.R.drawable.ic_media_play)
             .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
         startForeground(7,note);
         running=true;
@@ -77,9 +78,9 @@ public final class Bridge extends Service {
         return START_STICKY;
     }
     void listen(){
-        if(worker!=null || !running) return;
+        if(destroyed || worker!=null || !running) return;
         if(!bluetoothOn()){
-            status("Paused","Waiting for Android Bluetooth to turn on.");
+            status("Bluetooth is off","Turn on Bluetooth in Android settings.");
             return;
         }
         stopping=false;
@@ -108,6 +109,7 @@ public final class Bridge extends Service {
         worker.start();
     }
     void finishSession(String failure){
+        if(destroyed) return;
         worker=null;
         battery="";
         if(!running) return;
@@ -121,18 +123,19 @@ public final class Bridge extends Service {
     void pause(){
         stopping=true;
         if(worker!=null) worker.interrupt();
-        status("Paused","Waiting for Android Bluetooth to turn on.");
+        status("Bluetooth is off","Turn on Bluetooth in Android settings.");
     }
     void halt(){
         running=false;
         stopping=true;
         if(worker!=null) worker.interrupt();
         handler.removeCallbacksAndMessages(null);
-        status("Stopped","Tap Start to enable automatic listening.");
+        status("Driver off","Open Settings and turn on the driver.");
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
     @Override public void onDestroy(){
+        destroyed=true;
         unregisterReceiver(observer);
         stopping=true;
         running=false;

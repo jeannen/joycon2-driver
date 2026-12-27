@@ -1,164 +1,527 @@
-// Setup and input testing. The driver runs in Bridge when this screen closes.
 package dev.joycon2.driver;
 
 import android.app.Activity;
-import android.graphics.Typeface;
+import android.content.*;
 import android.graphics.drawable.GradientDrawable;
-import android.os.*;
-
+import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
+import java.util.ArrayList;
 import java.util.Locale;
 
 public final class Setup extends Activity {
     static volatile boolean visible;
-    static final int MINT=0xff68e9be, WHITE=0xfff1f6ff, GREY=0xffb3bfd0;
-    TextView title,guide,keys,stick;
-    Button action, reconnect;
+    static volatile boolean testing;
+    private static final int BG=0xff2d2d2d, WHITE=0xfffafafa, GREY=0xffc7c7c7;
+    private static final int AQUA=0xff55f5dd, LINE=0xff707070;
+    private static final int MATCH=-1, WRAP=-2;
+    private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
+    private enum Page { MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, STOP }
+    private Page page = Page.MENU;
+    private final ArrayList<View> options = new ArrayList<>();
+    private int selected;
+    private final int[] cursor = new int[Page.values().length];
+    private final TesterHold exitHold = new TesterHold();
+    private ProgressBar progress;
+    private long backDown = -1;
+    private SharedPreferences prefs;
+    private boolean requestingPermission;
+    private float unit;
+    private ControllerView picture;
+    private LinearLayout list;
+    private ScrollView scroll;
+    private TextView title, status, caption, hint, select, back, power, cValue, key, stick;
+    private String lastHeading;
+    private boolean gameC() { return prefs.getBoolean("gameC", false); }
 
-    int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
-    TextView label(LinearLayout box,String value,int size,int color,int gap){
-        TextView v=new TextView(this);
-        v.setText(value);
-        v.setTextSize(size);
-        v.setTextColor(color);
-        v.setPadding(0,dp(gap),0,0);
-        box.addView(v);
-        return v;
-    }
-    LinearLayout column(LinearLayout row,int weight){
-        LinearLayout group=new LinearLayout(this);
-        group.setOrientation(LinearLayout.VERTICAL);
-        group.setGravity(Gravity.CENTER_VERTICAL);
-        group.setPadding(dp(28),dp(8),dp(24),dp(8));
-        row.addView(group,new LinearLayout.LayoutParams(0,-1,weight));
-        return group;
-    }
-    @Override public void onCreate(Bundle state){
+    // =============================================================================
+    //                              SCREEN LAYOUT
+    // =============================================================================
+
+    @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xff101724);
-        getWindow().setNavigationBarColor(0xff101724);
-        LinearLayout root=new LinearLayout(this);
-        root.setBackgroundColor(0xff101724);
-        LinearLayout left=column(root,6),right=column(root,5);
-        right.setBackgroundColor(0xff192333);
-        label(left,"JOY-CON 2    /    SETUP",13,MINT,0).setLetterSpacing(.09f);
-        title=label(left,"Controller mode",29,WHITE,14);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        guide=label(left,"Keep Bluetooth on. Tap Start to find your Joy-Cons.",16,GREY,12);
-        guide.setMinLines(3);
-        action=new Button(this);
-        action.setAllCaps(false);
-        action.setText("Start");
-        GradientDrawable bg=new GradientDrawable();
-        bg.setCornerRadius(dp(14));
-        bg.setColor(MINT);
-        action.setBackground(bg);
-        action.setTextColor(0xff102720);
-        action.setOnClickListener(v->{if(Bridge.running) startService(new android.content.Intent(this,Bridge.class).setAction("stop")); else start();});
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(125),dp(48));
-        lp.topMargin=dp(16);
-        LinearLayout actions=new LinearLayout(this);
-        actions.addView(action,lp);
-        reconnect = new Button(this);
-        reconnect.setText("Reconnect");
-        reconnect.setAllCaps(false);
-        reconnect.setOnClickListener(v -> ReconnectSetup.show(this));
-        LinearLayout.LayoutParams extra = new LinearLayout.LayoutParams(dp(144), dp(48));
-        extra.setMargins(dp(12),dp(16),0,0);
-        actions.addView(reconnect, extra);
-        left.addView(actions);
-        label(right,"BUTTON TEST",13,GREY,0).setLetterSpacing(.09f);
-        keys=label(right,"Press a button",20,WHITE,10);
-        stick=label(right,"Stick at rest",16,MINT,8);
-        android.content.SharedPreferences prefs = getSharedPreferences("pad", 0);
-        Switch gameC = new Switch(this);
-        gameC.setText("Give C to games");
-        gameC.setTextColor(WHITE);
-        gameC.setChecked(prefs.getBoolean("gameC", false));
-        gameC.setOnCheckedChangeListener((button, enabled) ->
-            prefs.edit().putBoolean("gameC", enabled).apply());
-        gameC.setMinHeight(dp(48));
-        right.addView(gameC, new LinearLayout.LayoutParams(-1, -2));
-        label(right,"GL and GR are buttons 1 and 2. HOME opens the home screen. Tap Capture to go back.",14,GREY,4);
-        label(right,"For a screenshot in paired mode, hold Capture and tap +.",14,MINT,8);
+        prefs = getSharedPreferences("pad",0);
+        Window window = getWindow();
+        window.setStatusBarColor(BG);
+        window.setNavigationBarColor(BG);
+        android.graphics.Rect bounds = getWindowManager().getCurrentWindowMetrics().getBounds();
+        unit = Math.min(bounds.width()/840f, bounds.height()/470f);
+        LinearLayout root = box(LinearLayout.VERTICAL);
+        // Keep Android's touch-mode focus on the container. The outline follows the D-pad.
+        root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        root.setDefaultFocusHighlightEnabled(false);
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
+        root.setBackgroundColor(BG);
+        root.setPadding(px(30),0,px(30),0);
+        LinearLayout top = box(LinearLayout.HORIZONTAL);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(getResources().getIdentifier("pads","drawable",getPackageName()));
+        icon.setColorFilter(WHITE);
+        top.addView(icon,px(55),px(55));
+        title = text("",23,WHITE);
+        top.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
+        status = text("",15,AQUA);
+        top.addView(status);
+        top.setPadding(0,0,px(15),0);
+        root.addView(top,MATCH,px(64));
+        divider(root,0xffafafaf);
+
+        LinearLayout body = box(LinearLayout.HORIZONTAL);
+        LinearLayout left = box(LinearLayout.VERTICAL);
+        left.setPadding(px(16),px(22),px(16),px(16));
+        picture = new ControllerView(this);
+        left.addView(picture,new LinearLayout.LayoutParams(MATCH,0,1));
+        caption = text("",19,WHITE);
+        caption.setGravity(Gravity.CENTER);
+        caption.setPadding(0,px(9),0,0);
+        left.addView(caption,MATCH,WRAP);
+        hint = text("",14,GREY);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0,px(6),0,0);
+        left.addView(hint,MATCH,WRAP);
+        body.addView(left,new LinearLayout.LayoutParams(0,MATCH,43));
+
+        scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        list = box(LinearLayout.VERTICAL);
+        list.setPadding(px(12),px(10),px(24),px(10));
+        scroll.addView(list,MATCH,WRAP);
+        body.addView(scroll,new LinearLayout.LayoutParams(0,MATCH,57));
+        root.addView(body,new LinearLayout.LayoutParams(MATCH,0,1));
+        divider(root,0xffafafaf);
+        LinearLayout bottom = box(LinearLayout.HORIZONTAL);
+        bottom.setPadding(px(14),0,px(4),0);
+        TextView name = text("Joy-Con 2 Driver",14,GREY);
+        bottom.addView(name,new LinearLayout.LayoutParams(0,WRAP,1));
+        back = footerButton("Ⓑ  Back",v -> goBack());
+        select = footerButton("Ⓐ  Select",v -> activate());
+        bottom.addView(back);
+        bottom.addView(select);
+        root.addView(bottom,MATCH,px(49));
         setContentView(root);
+        if (!Bridge.running) cursor[Page.MENU.ordinal()] = 1;
+        open(Page.MENU);
     }
-    final Runnable refresh=new Runnable(){
-        public void run(){
-            if(!title.getText().toString().equals(Bridge.heading)){
-                if(Bridge.running || Bridge.heading.equals("Stopped")){
-                    keys.setText("No buttons yet");
-                    stick.setText("Stick at rest");
-                }
-                title.setText(Bridge.heading);
-            }
-            guide.setText(Bridge.battery.isEmpty()?Bridge.hint:Bridge.battery+". "+Bridge.hint);
-            if (Bridge.shortcut != null) {
-                keys.setText(Bridge.shortcut);
+
+    private int px(float dp) { return Math.round(dp*unit); }
+
+    private LinearLayout box(int orientation) {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(orientation);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        return view;
+    }
+
+    private TextView text(String label, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(label);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(size));
+        view.setTextColor(color);
+        view.setIncludeFontPadding(false);
+        return view;
+    }
+
+    private TextView footerButton(String label, View.OnClickListener click) {
+        TextView button = text(label,16,WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(px(13),0,px(13),0);
+        button.setMinHeight(px(48));
+        button.setOnClickListener(click);
+        return button;
+    }
+
+    private void divider(LinearLayout parent, int color) {
+        View line = new View(this);
+        line.setBackgroundColor(color);
+        parent.addView(line,MATCH,Math.max(1,px(.55f)));
+    }
+
+    // =============================================================================
+    //                                SETTINGS
+    // =============================================================================
+
+    private void open(Page next) {
+        if (!options.isEmpty()) cursor[page.ordinal()] = selected;
+        exitHold.reset();
+        backDown = -1;
+        lastHat = 0;
+        page = next;
+        testing = visible && page == Page.TEST;
+        options.clear();
+        list.removeAllViews();
+        scroll.scrollTo(0,0);
+        select.setVisibility(View.GONE);
+        back.setText("Ⓑ  Back");
+        switch (page) {
+            case MENU:
+                title.setText("Controllers");
+                row("Test buttons and sticks",null,() -> open(Page.TEST));
+                row("Settings",null,() -> open(Page.SETTINGS));
+                row("Help",null,() -> open(Page.HELP));
+                break;
+            case SETTINGS:
+                title.setText("Settings");
+                power = row("Driver","",() -> {
+                    if (Bridge.running) open(Page.STOP);
+                    else start();
+                });
+                cValue = row("C button","",() -> open(Page.C_BUTTON));
+                if (getPackageName().endsWith(".debug"))
+                    row("Test reconnect",null,() -> ReconnectSetup.show(this));
+                break;
+            case HELP:
+                title.setText("Help");
+                row("Connect your Joy-Cons",null,() -> open(Page.CONNECT));
+                row("One or two players",null,() -> open(Page.PLAYERS));
+                row("Button shortcuts",null,() -> open(Page.SHORTCUTS));
+                break;
+            case CONNECT:
+                title.setText("Connect your Joy-Cons");
+                detail("First time","Turn on Bluetooth. In Settings, turn on the driver and allow Nearby devices.");
+                detail("Connect","Hold the round SYNC button between SL and SR on each Joy-Con. Release when the lights flash.");
+                detail("Next time","Hold SYNC on each Joy-Con. You can leave this screen closed.");
+                break;
+            case PLAYERS:
+                title.setText("One or two players");
+                detail("Choose the number of players","Hold "+(gameC()?"− and + together":"C")+" for 3 seconds, then release. You have 10 seconds to choose.");
+                detail("One player","Press L and R together or attach both Joy-Cons to the charging grip.");
+                detail("Two players","Press SL and SR together on each Joy-Con. The first Joy-Con becomes Player 1.");
+                break;
+            case SHORTCUTS:
+                title.setText("Button shortcuts");
+                detail("HOME","Go to the home screen.");
+                detail("Capture","Go back.");
+                detail("Screenshot","In one-player mode, hold Capture and tap +.");
+                detail("Charging grip","Games see GL as Button 1 and GR as Button 2.");
+                break;
+            case C_BUTTON:
+                title.setText("C button");
+                detail("","What should C do?");
+                row("Choose one or two players",gameC()?"":"✓",() -> chooseC(false));
+                row("Use in games",gameC()?"✓":"",() -> chooseC(true));
+                detail("","If you use C in games, hold − and + together for 3 seconds to choose one or two players.");
+                break;
+            case STOP:
+                title.setText("Turn off the driver?");
+                detail("","The driver will disconnect your Joy-Cons and stay off until you turn it on here.");
+                row("Cancel","",this::goBack);
+                row("Turn off","",() -> {
+                    startService(new Intent(this,Bridge.class).setAction("stop"));
+                    goBack();
+                });
+                break;
+            case TEST:
+                title.setText("Test buttons and sticks");
+                back.setText("Back");
                 Bridge.shortcut = null;
-            }
-            action.setText(Bridge.running?"Stop":"Start");
-            reconnect.setEnabled(Bridge.running && !Bridge.stopping && Bridge.current.get() != null);
-            title.postDelayed(this,300);
+                key = detail("Buttons","Press a button");
+                stick = detail("Sticks","Move a stick");
+                key.setTextColor(AQUA);
+                stick.setTextColor(AQUA);
+                detail("","Joy-Con shortcuts are off here. Hold B for 3 seconds to go back.");
+                progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+                progress.setMax(TesterHold.DURATION);
+                progress.setProgressTintList(android.content.res.ColorStateList.valueOf(AQUA));
+                progress.setVisibility(View.INVISIBLE);
+                list.addView(progress,MATCH,px(8));
+                break;
+        }
+        if (!options.isEmpty()) {
+            select.setVisibility(View.VISIBLE);
+            int initial = cursor[page.ordinal()];
+            if (page == Page.C_BUTTON) initial = gameC() ? 1 : 0;
+            if (page == Page.STOP) initial = 0;
+            focus(initial);
+        }
+        render();
+    }
+
+    private void chooseC(boolean value) {
+        prefs.edit().putBoolean("gameC",value).apply();
+        goBack();
+    }
+
+    private TextView row(String label,String value,Runnable action) {
+        if (list.getChildCount()==0) divider(list,LINE);
+        LinearLayout line = box(LinearLayout.HORIZONTAL);
+        line.setPadding(px(15),0,px(15),0);
+        TextView name = text(label,18,WHITE);
+        line.addView(name,new LinearLayout.LayoutParams(0,WRAP,1));
+        TextView state = text(value == null ? "›" : value,value == null ? 24 : 16,value == null ? GREY : AQUA);
+        line.addView(state);
+        list.addView(line,MATCH,px(53));
+        divider(list,LINE);
+        int index = options.size();
+        options.add(line);
+        line.setOnClickListener(v -> {
+            focus(index);
+            action.run();
+        });
+        return state;
+    }
+
+    private TextView detail(String label,String description) {
+        if (!label.isEmpty()) {
+            TextView heading = text(label,17,WHITE);
+            heading.setPadding(0,px(10),0,px(4));
+            list.addView(heading);
+        }
+        TextView message = text(description,15,GREY);
+        message.setPadding(0,px(label.isEmpty() ? 13 : 2),0,px(12));
+        list.addView(message);
+        return message;
+    }
+
+    private void focus(int index) {
+        if (options.isEmpty()) return;
+        if (selected < options.size()) options.get(selected).setBackground(null);
+        selected = Math.floorMod(index,options.size());
+        View view = options.get(selected);
+        GradientDrawable outline = new GradientDrawable();
+        outline.setColor(0xff353f3e);
+        outline.setCornerRadius(px(3));
+        outline.setStroke(px(2.5f),AQUA);
+        view.setBackground(outline);
+        view.post(() -> view.requestRectangleOnScreen(new android.graphics.Rect(0,0,view.getWidth(),view.getHeight())));
+    }
+
+    private void activate() {
+        if (!options.isEmpty()) options.get(selected).performClick();
+    }
+
+    private void goBack() {
+        switch (page) {
+            case MENU:
+                if (isTaskRoot()) finishAndRemoveTask();
+                else finish();
+                break;
+            case C_BUTTON:
+            case STOP:
+                open(Page.SETTINGS);
+                break;
+            case CONNECT:
+            case PLAYERS:
+            case SHORTCUTS:
+                open(Page.HELP);
+                break;
+            default:
+                open(Page.MENU);
+        }
+    }
+
+    // Thor firmware 377 sends hardware Back through the legacy callback.
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() { goBack(); }
+
+    // =============================================================================
+    //                              DRIVER STATUS
+    // =============================================================================
+
+    private void render() {
+        Session session = Bridge.current.get();
+        int sides = 0;
+        if (session != null) {
+            if (session.connected.get(0) != null) sides |= 1;
+            if (session.connected.get(1) != null) sides |= 2;
+        }
+        int layout = session == null ? 0 : session.active;
+        boolean rightFirst = prefs.getInt("playerOne",0) == 1;
+        picture.update(sides,layout,rightFirst);
+        String heading = Bridge.heading;
+        String help = Bridge.hint;
+        status.setText(sides == 3 ? "2 connected" : sides != 0 ? "1 connected" :
+            Bridge.running && session != null ? "Looking for controllers" : "");
+        caption.setText(heading);
+        if (!Bridge.battery.isEmpty()) help = Bridge.battery + (help.isEmpty() ? "" : ". " + help);
+        hint.setText(help);
+        hint.setVisibility(help.isEmpty() ? View.GONE : View.VISIBLE);
+        if (page == Page.SETTINGS) {
+            power.setText(Bridge.running ? "On" : "Off");
+            cValue.setText(gameC() ? "In games" : "One or two players");
+        }
+        if (page == Page.TEST && Bridge.shortcut != null) {
+            key.setText(Bridge.shortcut);
+            Bridge.shortcut = null;
+        }
+        if (page == Page.TEST && !heading.equals(lastHeading)) {
+            key.setText("Press a button");
+            stick.setText("Move a stick");
+        }
+        lastHeading = heading;
+    }
+
+    private final Runnable refresh = new Runnable(){
+        public void run() {
+            render();
+            title.postDelayed(this,250);
         }
     };
+    // The printed B button changes its Android key code when the right controller turns sideways.
+    private static final int RIGHT_B = -2;
+    private final Runnable preview = new Runnable() {
+        @Override public void run() {
+            Session session = Bridge.current.get();
+            JoyRadio left = session == null ? null : session.connected.get(0);
+            JoyRadio right = session == null ? null : session.connected.get(1);
+            int l = left == null ? 0 : left.pressed;
+            int r = right == null ? 0 : right.pressed;
+            picture.showButtons(l,r);
+            if (page == Page.TEST) {
+                long now = JoyRadio.now();
+                exitHold.update(RIGHT_B,(r & 4) != 0,now);
+                int elapsed = exitHold.elapsed(now);
+                progress.setProgress(elapsed);
+                progress.setVisibility(elapsed > 0 ? View.VISIBLE : View.INVISIBLE);
+                if (elapsed == TesterHold.DURATION) goBack();
+            }
+            picture.postOnAnimation(this);
+        }
+    };
+
     @Override protected void onResume(){
         super.onResume();
         visible = true;
+        testing = page == Page.TEST;
         refresh.run();
+        preview.run();
     }
     @Override protected void onPause(){
+        testing = false;
         visible = false;
         title.removeCallbacks(refresh);
+        picture.removeCallbacks(preview);
+        exitHold.reset();
+        backDown = -1;
         super.onPause();
     }
-    static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
+    @Override protected void onStop(){
+        super.onStop();
+        // Remove the setup task, including a card left by a previous version.
+        if (!requestingPermission && !isChangingConfigurations() && !isFinishing()) {
+            if (isTaskRoot()) finishAndRemoveTask();
+            else finish();
+        }
+    }
     static boolean allowed(android.content.Context context) {
         for (String permission : NEARBY) if (context.checkSelfPermission(permission) != 0) return false;
         return true;
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
+        requestingPermission = false;
         if(code==21 && allowed(this)) start();
         else Bridge.status("Permission needed","Allow Nearby devices to connect your Joy-Cons.");
     }
     void start(){
         if(!allowed(this)){
+            requestingPermission = true;
             requestPermissions(NEARBY,21);
             return;
         }
         android.bluetooth.BluetoothAdapter adapter=getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
-        if(adapter == null || !adapter.isEnabled()){
-            Bridge.status("Bluetooth is off","Turn on Bluetooth before you start.");
+        if(adapter == null){
+            Bridge.status("Bluetooth unavailable","This device has no Bluetooth adapter.");
             return;
         }
-        keys.setText("No buttons yet");
-        stick.setText("Stick at rest");
         startForegroundService(new android.content.Intent(this,Bridge.class).setAction("start"));
     }
-    @Override public boolean dispatchKeyEvent(KeyEvent ev){
-        InputDevice d=ev.getDevice();
-        if(d==null || !d.getName().startsWith(Pad.PREFIX)) return super.dispatchKeyEvent(ev);
-        boolean extras = Pad.EXTRAS.equals(d.getName());
-        if (extras && ev.getKeyCode() != KeyEvent.KEYCODE_BUTTON_1 && ev.getKeyCode() != KeyEvent.KEYCODE_BUTTON_2)
-            return super.dispatchKeyEvent(ev);
-        if(ev.getRepeatCount()==0) {
-            String key=KeyEvent.keyCodeToString(ev.getKeyCode()).replace("KEYCODE_BUTTON_","");
-            String line=d.getName().substring(Pad.PREFIX.length())+"  "+key+(ev.getAction()==0?" pressed":" released");
-            if (extras) line=(ev.getKeyCode()==KeyEvent.KEYCODE_BUTTON_1?"GL   ·   Button 1":"GR   ·   Button 2")+
-                (ev.getAction()==0?" pressed":" released");
-            Bridge.shortcut = null;
-            keys.setText(line);
+
+    // =============================================================================
+    //                             CONTROLLER INPUT
+    // =============================================================================
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        InputDevice device = event.getDevice();
+        String name = device == null ? "" : device.getName();
+        int code = event.getKeyCode();
+        boolean joy = name.startsWith(Pad.PREFIX);
+        boolean extras = Pad.EXTRAS.equals(name);
+        if (extras && code != KeyEvent.KEYCODE_BUTTON_1 && code != KeyEvent.KEYCODE_BUTTON_2)
+            return super.dispatchKeyEvent(event);
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if (page == Page.TEST && code == KeyEvent.KEYCODE_BUTTON_B && !joy) {
+            if (event.getRepeatCount() == 0)
+                exitHold.update(event.getDeviceId(),down,JoyRadio.now());
+            return true;
+        }
+        if (page == Page.TEST && joy) {
+            if (event.getRepeatCount() == 0) {
+                String button = KeyEvent.keyCodeToString(code).replace("KEYCODE_","").replace("BUTTON_","");
+                if (extras) button = code == KeyEvent.KEYCODE_BUTTON_1 ? "GL  (Button 1)" : "GR  (Button 2)";
+                String source = extras ? "" : name.substring(Pad.PREFIX.length())+"   ";
+                Bridge.shortcut = null;
+                key.setText(source + button + (event.getAction()==KeyEvent.ACTION_DOWN ? " pressed" : " released"));
+            }
+            return true;
+        }
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (down) {
+                    int step = code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
+                    if (options.isEmpty()) scroll.smoothScrollBy(0,step * px(60));
+                    else focus(selected+step);
+                }
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+                if (!down && !event.isCanceled()) activate();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_B:
+                // A release after a three-second hold must not also close the menu.
+                if (down && event.getRepeatCount() == 0) backDown = event.getDownTime();
+                if (!down && !event.isCanceled() && event.getDownTime() == backDown) goBack();
+                return true;
+            case KeyEvent.KEYCODE_ESCAPE:
+                if (!down && !event.isCanceled()) goBack();
+                return true;
+            default: return super.dispatchKeyEvent(event);
+        }
+    }
+
+    private int direction, lastHat;
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event);
+        InputDevice device = event.getDevice();
+        String name = device == null ? "" : device.getName();
+        float x=event.getAxisValue(MotionEvent.AXIS_X), y=event.getAxisValue(MotionEvent.AXIS_Y);
+        int hatX = (int)event.getAxisValue(MotionEvent.AXIS_HAT_X);
+        int hatY = (int)event.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        if (page != Page.TEST || !name.startsWith(Pad.PREFIX)) {
+            int next = hatY != 0 ? hatY : y < -.6f ? -1 : y > .6f ? 1 : 0;
+            if (next != 0 && next != direction) {
+                if (options.isEmpty()) scroll.smoothScrollBy(0,next * px(60));
+                else focus(selected+next);
+            }
+            direction = next;
+            return true;
+        }
+        String source = name.substring(Pad.PREFIX.length());
+        if (source.equals("Pair")) {
+            int hat = hatX + 3*hatY;
+            if (hat != lastHat) {
+                String arrow = hatY < 0 ? "↑" : hatY > 0 ? "↓" : hatX < 0 ? "←" : "→";
+                key.setText(hat == 0 ? "D-pad released" : "D-pad  " + arrow);
+                lastHat = hat;
+            }
+            float rx = event.getAxisValue(MotionEvent.AXIS_Z), ry = event.getAxisValue(MotionEvent.AXIS_RZ);
+            picture.moveStick(0,x,y);
+            picture.moveStick(1,rx,ry);
+            stick.setText(axes("Left",x,y)+"\n"+axes("Right",rx,ry));
+        } else {
+            int side = prefs.getInt("layout",4);
+            boolean left = side == 1 || (side == Grip.BOTH && source.equals("P1") == (prefs.getInt("playerOne",0)==0));
+            picture.moveStick(left ? 0 : 1,left ? -y : y,left ? x : -x);
+            stick.setText(axes(source,x,y));
         }
         return true;
     }
-    @Override public boolean dispatchGenericMotionEvent(MotionEvent ev){
-        InputDevice d=ev.getDevice();
-        if(d==null || !d.getName().startsWith(Pad.PREFIX))return super.dispatchGenericMotionEvent(ev);
-        float x=ev.getAxisValue(MotionEvent.AXIS_X),y=ev.getAxisValue(MotionEvent.AXIS_Y);
-        String line=String.format(Locale.US,"%s    X %+.2f    Y %+.2f",d.getName().substring(Pad.PREFIX.length()),x,y);
-        stick.setText(line);
-        return true;
+
+    private static String axes(String label,float x,float y) {
+        return String.format(Locale.US,"%s     X  %+.2f     Y  %+.2f",label,x,y);
     }
 }
