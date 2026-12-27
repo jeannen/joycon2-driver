@@ -18,11 +18,11 @@ Only the debug build has **Test reconnect**. It lets you test a button wake or c
 
 [Session.java](../android/Session.java#L262) checks `window==MotionWindow.GAME && combined.motion` before forwarding samples. The controller profile and library licenses are in [assets](../assets/NOTICE.txt). See the [hardware test results](technical/release.md) for the offline restart test.
 
-### Offline motion on firmware 377
+### Motion controls on firmware 377
 
 [OfflineSetup](../android/OfflineSetup.java) exports a single line because the Thor runs each line independently. It checks the current APK hash before reading the [installer](../assets/offline-install.sh). The installer refuses to replace another startup task. The task uses a fixed, read-only copy and verifies its hash at each boot. App updates cannot substitute their own startup code. The [remover](../assets/offline-remove.sh) checks the file identity before deleting the task.
 
-[OfflineMotion](../android/OfflineMotion.java) drops administrator access, checks the original app data directory and accepts connections from the driver user only. The driver checks the helper's user and group. A connection must request a controller before the helper starts one. Both transports use the same 21-byte input format. Keep version 1 compatible across updates. A new helper requires removal and setup again.
+[OfflineMotion](../android/OfflineMotion.java) drops administrator access, checks the original app data directory and accepts connections from the driver user only. The driver checks the helper's user and group. A connection must request a controller before the helper starts one. The driver sends 21-byte input reports to the local helper. Keep version 1 compatible across updates. A new helper requires removal and setup again.
 
 ## References
 
