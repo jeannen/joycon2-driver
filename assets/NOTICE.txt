@@ -1,10 +1,5 @@
 Joy-Con 2 Driver for Android
 
-Shizuku API 13.1.5 (api, aidl, provider and shared)
-Copyright (c) 2021 RikkaW
-https://github.com/RikkaApps/Shizuku-API
-MIT license, included in Shizuku-LICENSE.txt
-
 sony_dualsense_usb_register.json
 Android Open Source Project, Android Compatibility Test Suite
 https://github.com/LineageOS/android_cts/blob/8bf2685f6af7a873390b2c2a8dfb306a34f08fd9/tests/tests/hardware/res/raw/sony_dualsense_usb_register.json
