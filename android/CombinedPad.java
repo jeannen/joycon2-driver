@@ -7,13 +7,13 @@ import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import android.view.InputDevice;
 
-// The socket is local to the Thor. Accept the Shizuku shell identity only.
+// Each local transport verifies its expected peer before sending reports.
 final class CombinedPad implements AutoCloseable {
     static final String NAME="Joy-Con 2 Pair Wireless Controller Touchpad";
     private final LocalSocket socket=new LocalSocket();
     private final CombinedReport report=new CombinedReport();
     private final Buttons buttons=new Buttons();
-    volatile boolean live=true, motion, vibrating;
+    volatile boolean live=true, ready, motion, vibrating;
     private boolean initial=true;
     private long nextSend;
     // Verify the same two sensors Peanuts requests on this controller.
@@ -28,6 +28,47 @@ final class CombinedPad implements AutoCloseable {
                     && sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) return true;
         }
         return false;
+    }
+
+    private static void openOffline(LocalSocket socket) throws IOException {
+        socket.connect(new LocalSocketAddress(OfflineMotion.ADDRESS));
+        android.net.Credentials peer = socket.getPeerCredentials();
+        if (peer.getUid() != android.os.Process.myUid() || peer.getGid() != 3011)
+            throw new IOException("Unexpected motion helper");
+    }
+
+    static boolean offlineAvailable() {
+        try (LocalSocket probe = new LocalSocket()) {
+            openOffline(probe);
+            return true;
+        } catch (IOException unavailable) {
+            return false;
+        }
+    }
+
+    static CombinedPad startOffline() {
+        CombinedPad pad = new CombinedPad();
+        try {
+            openOffline(pad.socket);
+            pad.socket.getOutputStream().write(1);
+            new Thread(pad::waitForOffline,"Offline motion").start();
+            return pad;
+        } catch (IOException unavailable) {
+            pad.close();
+            return null;
+        }
+    }
+
+    private void waitForOffline() {
+        try {
+            socket.setSoTimeout(4000);
+            if (socket.getInputStream().read() != 42) throw new IOException("No offline gamepad");
+            socket.setSoTimeout(0);
+            ready = true;
+            feedback();
+        } catch (IOException unavailable) {
+            close();
+        }
     }
 
     static CombinedPad connect() {

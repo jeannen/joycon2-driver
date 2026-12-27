@@ -19,6 +19,7 @@ public final class Setup extends Activity {
     private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
     private enum Page { MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, MOTION, MOUSE }
     private TextView gyro;
+    private boolean offline;
     private Page page = Page.MENU;
     private final ArrayList<View> options = new ArrayList<>();
     private int selected;
@@ -179,17 +180,20 @@ public final class Setup extends Activity {
             case MOTION:
                 title.setText("Motion and vibration");
                 if (EdenService.supported()) {
+                    offline = CombinedPad.offlineAvailable();
                     boolean enabled=prefs.getBoolean("peanutsMotion",false);
                     motionValue=row("Motion in Peanuts","",()->{
-                        if(!enabled && !rikka.shizuku.Shizuku.pingBinder()){
+                        if(!enabled && !offline && !rikka.shizuku.Shizuku.pingBinder()){
                             android.widget.Toast.makeText(this,"Start Shizuku first.",android.widget.Toast.LENGTH_LONG).show();
                             return;
                         }
                         prefs.edit().putBoolean("peanutsMotion",!enabled).apply();
-                        if(!enabled && !MotionService.allowed()) rikka.shizuku.Shizuku.requestPermission(81);
+                        if(!enabled && !offline && !MotionService.allowed()) rikka.shizuku.Shizuku.requestPermission(81);
                         open(Page.MOTION);
                     });
-                    detail("Motion","Enable the driver in Accessibility and start Shizuku. Connect both Joy-Cons before opening the game. Press L + R in Peanuts. The PlayStation icon is normal.");
+                    if ("dev.joycon2.driver".equals(getPackageName()))
+                        row("Offline motion",offline ? "Ready" : "Set up",() -> OfflineSetup.show(this));
+                    detail("Motion","Enable the driver in Accessibility. Use offline motion or start Shizuku. Connect both Joy-Cons before opening the game. Press L + R in Peanuts.");
                 } else detail("Motion","Compatible games can use the right Joy-Con when you play with both as one controller.");
                 boolean vibration = prefs.getBoolean("rumble",true);
                 row("Game vibration",vibration ? "On" : "Off",() -> {
@@ -396,7 +400,7 @@ public final class Setup extends Activity {
             cValue.setText(gameC() ? "In games" : "One or two players");
         }
         if (page == Page.MOTION && motionValue!=null)
-            motionValue.setText(!prefs.getBoolean("peanutsMotion",false) ? "Off" : MotionService.allowed() ? "On" : "Waiting");
+            motionValue.setText(!prefs.getBoolean("peanutsMotion",false) ? "Off" : (offline || MotionService.allowed()) ? "On" : "Waiting");
         if (page == Page.TEST)
             gyro.setText((sides & 2) == 0 ? "Disconnected" : "Gyro   " + session.motionSpeed + "°/s");
         if (page == Page.TEST && Bridge.shortcut != null) {
