@@ -37,15 +37,16 @@ You can test HOME, Capture and button combinations without leaving the tester, t
 
 ## One or two players
 
-With both halves connected and out of the grip, hold **C** for three seconds and release it. Choose a layout within ten seconds.
+With both Joy-Cons connected and out of the grip, **hold C for three seconds** to switch between one and two players. Release C when the lights change. Hold it again to switch back.
 
-| What you want | What to press | Player lights |
+| Mode | Left Joy-Con | Right Joy-Con |
 | --- | --- | --- |
-| One gamepad | L on the left and R on the right together | Both show 1 |
-| Two gamepads | SL and SR together on one Joy-Con, then on the other | First gets 1, second gets 2 |
-| Keep the current layout | Tap C again or let the timer expire | Unchanged |
+| One controller | Light 1 | Light 1 |
+| Two controllers by default | Light 2 | Light 1 |
 
-Attach both connected halves to the charging grip to join them. If you select **Settings → C button → Use in games**, hold **− and +** together instead of C to choose one or two players.
+Select **Settings → Player 1 when sideways** to swap players. The driver remembers your choice.
+
+Attach both Joy-Cons to the charging grip to use them as one controller. If you set **Settings → C button → Use in games**, hold **− and +** together for three seconds instead of C.
 
 When you hold a Joy-Con sideways, use **SL** and **SR**. By default, the driver ignores L, ZL, R and ZR in games. If a game needs those buttons, turn on **Settings → L, ZL, R and ZR when sideways**. This setting leaves paired controls and mouse clicks unchanged.
 
@@ -92,7 +93,7 @@ Before uninstalling the driver or clearing storage, open **Settings → Motion a
 
 #### Start the game
 
-1. At Home, hold **SYNC** on each Joy-Con. Choose the grip before launching the game. Hold **C** for three seconds and release. Press **L + R** across both halves for a pair, or **SL + SR** on each half in player order for two controllers.
+1. At Home, hold **SYNC** on each Joy-Con. Check the lights before launching the game. If you need to change modes, hold **C** for three seconds.
 2. When the lights show the players, open the game. On the Players screen, press **L + R** for a pair or **SL + SR** on each single controller. Check the player order before you continue.
 3. If Peanuts misses a gyro after changing controllers during a game, save and close the game. Reopen it with the controllers already connected.
 

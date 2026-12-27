@@ -1,12 +1,16 @@
 # Release checks
 
+## 0.1.10 local player controls on Thor firmware 377
+
+The shortcut tests cover a three-second hold, release, repeated reports, the charging grip, the input tester and both player orders. On the Thor, the Settings screen opened with the right Joy-Con as Player 1. We selected Left, reopened Settings and switched back to Right.
+
 ## 0.1.10 local motion checks on Thor firmware 377
 
 The paired-only helper from 0.1.7 and the driver APK are separate installations. After updating both locally, the helper started as the app user and the listener started at boot. No change to Peanuts was needed.
 
 Peanuts Native 0.2.3 detected two controller gyroscopes and accelerometers when Breath of the Wild started with two sideways Joy-Cons already connected. The Thor occupied the first input slot before player selection. Zelda requests only one player. This test cannot establish simultaneous gameplay in a two-player game.
 
-With a real pair switching to two controllers during play, the first build kept the old device for four seconds. The updated client explicitly shuts down the connection. A separate on-device socket check measured up to 1 ms to EOF across 20 closes. Peanuts can still miss a sensor when it first sees a new device during gameplay.
+With a real pair switching to two controllers during play, the first build kept the old device for four seconds. The updated client explicitly shuts down the connection. A separate on-device socket check measured up to 1 ms to EOF across 20 closes. On the next in-game test, the driver switched to two controllers in 419 ms. Peanuts missed the second gyro. Reopening Zelda detected both gyros on the same Android devices. In a separate test, the [patched Peanuts motion reader](../../patches/peanuts/) received samples on all eight simulated connections across four pairs. Six needed a second lookup. We did not install a modified emulator.
 
 ## 0.1.10 local two-player check on Thor firmware 377
 
