@@ -1,0 +1,41 @@
+--- a/app/src/main/java/dev/peanuts/app/GameActivity.java
++++ b/app/src/main/java/dev/peanuts/app/GameActivity.java
+@@ -2110,7 +2110,10 @@
+         if (rumble != null) rumble.route(id);
+         if (padMotion != null) padMotion.attach(id);
+     }
+-    @Override public void onInputDeviceChanged(int id) { deviceAxes.remove(id); }
++    @Override public void onInputDeviceChanged(int id) {
++        deviceAxes.remove(id);
++        if (padMotion != null) padMotion.changed(id);
++    }
+
+     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+         if (dev.peanuts.build.ShaderCapture.active(this) && gamepad(e.getSource())) return true;   // no gameplay input during preparation
+--- a/app/src/main/java/dev/peanuts/app/PadMotion.java
++++ b/app/src/main/java/dev/peanuts/app/PadMotion.java
+@@ -60,7 +60,7 @@
+         if (acc == null || gyro == null) {
+             List<Sensor> all = sm == null ? null : sm.getSensorList(Sensor.TYPE_ALL);
+             Native.note("padmotion: " + d.getName() + " has no " + (gyro == null ? "gyroscope" : "accelerometer") + " through Android (sensors: " + (all == null || all.isEmpty() ? "none" : all.size()) + ")");
+-            pads.put(deviceId, null);   // asked once
++            pads.put(deviceId, null);   // recheck if Android adds sensors
+             return;
+         }
+         boolean turn = halfTurn(d.getVendorId());
+@@ -69,6 +69,15 @@
+         Native.note("padmotion: " + p.name + ": gyroscope " + gyro.getName() + ", accelerometer " + acc.getName()
+                 + (turn ? "; Nintendo controller: X and Y turned half a turn about Z (hid-nintendo's frame)" : ""));
+         if (on) register(p);
++    }
++
++    // Android can add motion sensors just after it reports the gamepad.
++    void changed(int deviceId) {
++        if (!pads.containsKey(deviceId) || pads.get(deviceId) != null) return;
++        InputDevice device = InputDevice.getDevice(deviceId);
++        if (device == null || !device.supportsSource(InputDevice.SOURCE_SENSOR)) return;
++        pads.remove(deviceId);
++        attach(deviceId);
+     }
+
+     /** A gamepad is gone (GameActivity.onInputDeviceRemoved) */
