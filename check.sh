@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ -n "${JAVA_HOME:-}" ]]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
+out=$(mktemp -d "${TMPDIR:-/tmp}/joycon-check.XXXXXXXX")
+trap 'rm -rf -- "$out"' EXIT
+javac --release 11 -d "$out" core/*.java tests/*.java
+java -ea -cp "$out" dev.joycon2.driver.Checks
+java -ea -cp "$out" dev.joycon2.driver.PairingChecks

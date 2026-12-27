@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.joycon2.driver" android:versionCode="1" android:versionName="0.1.0-dev">
+ <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="33"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+ <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+ <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+ <uses-feature android:name="android.hardware.bluetooth_le" android:required="true"/>
+ <application android:label="Joy-Con 2 Driver" android:icon="@mipmap/launcher" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+  <receiver android:name=".AutoStart" android:exported="false">
+   <intent-filter>
+    <action android:name="android.intent.action.BOOT_COMPLETED"/>
+    <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+   </intent-filter>
+  </receiver>
+  <service android:name=".Bridge" android:exported="false" android:foregroundServiceType="connectedDevice" android:stopWithTask="false"/>
+  <activity android:name=".Setup" android:exported="true" android:screenOrientation="landscape">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity>
+ </application>
+</manifest>

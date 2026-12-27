@@ -1,0 +1,104 @@
+// This file contains the timed Joy-Con layout picker and game input rules.
+package dev.joycon2.driver;
+
+final class Grip {
+    static final int BOTH = 3, PAIR = 4;
+    private long heldSince = -1, deadline;
+    private long pendingSince;
+    private int pending;
+    private boolean waitRelease, swallowMenu, armed;
+    final boolean gameC;
+    final Shortcuts shortcuts = new Shortcuts();
+    int rails, menu, playerOne;
+
+    Grip(boolean gameC) {
+        this.gameC = gameC;
+    }
+
+    boolean choosing() { return deadline != 0; }
+    boolean muted() { return choosing() || waitRelease; }
+
+    int slot(int layout, int side) {
+        if (choosing()) return (rails & (1 << side)) == 0 ? 0 : 1;
+        return player(layout, side);
+    }
+
+    int player(int layout, int side) {
+        return layout == BOTH && side != playerOne ? 2 : 1;
+    }
+
+    int source(int layout, int pad) {
+        if (pad == PAIR) return PAIR;
+        if (layout != BOTH) return layout;
+        return player(layout, 0) == pad ? 1 : 2;
+    }
+
+    int update(Buttons.Half l, Buttons.Half r, int layout, long time) {
+        boolean both = l.ready && r.ready;
+        int pressed = shortcuts.update(l, r, layout, muted(), gameC, time);
+        if (shortcuts.screenshot) pending = 0;
+        int sides = (l.rail() ? 1 : 0) | (r.rail() ? 2 : 0);
+        boolean chat = !gameC && r.chat();
+        boolean released = !chat && (l.aux & 1) == 0 && (r.aux & 2) == 0 && ((l.face | r.face) & 112) == 0;
+        menu = 0;
+        if (layout != PAIR && both && l.inGrip(time) && r.inGrip(time)) return finish(PAIR);
+        if (choosing()) {
+            if (!both || time >= deadline) return finish(layout);
+            if (!armed) {
+                armed = released;
+                return layout;
+            }
+            if (chat) return finish(layout);
+            if (l.shoulder() && r.shoulder()) return finish(PAIR);
+            if (rails == 0 && sides != 0) rails = l.rail() ? 1 : 2;
+            if ((rails | sides) == BOTH) {
+                playerOne = rails - 1;
+                return finish(BOTH);
+            }
+            return layout;
+        }
+        if (waitRelease) {
+            waitRelease = !released;
+            return layout;
+        }
+        // A lone half waiting for its partner can still start sideways play.
+        if (!both && layout == PAIR && sides != 0) return finish(sides);
+        if (both && (gameC ? pressed == BOTH : chat)) {
+            swallowMenu = gameC;
+            pending = 0;
+            if (heldSince < 0) heldSince = time;
+            if (time - heldSince >= 3000) {
+                deadline = time + 10000;
+                armed = false;
+                heldSince = -1;
+            }
+            return layout;
+        }
+        heldSince = -1;
+        if (!gameC) {
+            menu = pressed;
+            return layout;
+        }
+        if (swallowMenu) {
+            swallowMenu = pressed != 0;
+            return layout;
+        }
+        // Delay a single +/- briefly so a near-simultaneous chord won't pause the game.
+        if (pressed != pending) {
+            if (time - pendingSince < 200) menu = pending;
+            pending = pressed;
+            pendingSince = time;
+        }
+        if (time - pendingSince >= 200) menu = pressed;
+        return layout;
+    }
+
+    private int finish(int layout) {
+        deadline = 0;
+        rails = pending = 0;
+        heldSince = -1;
+        swallowMenu = false;
+        waitRelease = true;
+        return layout;
+    }
+}
