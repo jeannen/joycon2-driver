@@ -34,7 +34,7 @@ public final class MotionService extends Binder {
     static final class Connection implements ServiceConnection {
         private Shizuku.UserServiceArgs service;
         private volatile boolean ready, lost;
-        private long next, expiry;
+        private long next;
         @Override public void onServiceConnected(ComponentName component, IBinder binder){
             ready=binder!=null && binder.pingBinder();
         }
@@ -45,20 +45,19 @@ public final class MotionService extends Binder {
         CombinedPad connect(Context context,long time){
             if(time<next)return null;
             next=time+250;
-            if(service!=null && (lost || time>=expiry)){
+            if(service!=null && lost){
                 close();
-                next=time+5000;
                 return null;
             }
             if(service==null){
+                if (!allowed()) return null;
                 service=new Shizuku.UserServiceArgs(new ComponentName(context,MotionService.class))
                     .daemon(false).processNameSuffix("motion").version(2);
-                expiry=time+8000;
                 ready=lost=false;
                 try{Shizuku.bindUserService(service,this);}
                 catch(RuntimeException error){Log.w(TAG,"Motion service unavailable",error);close();next=time+5000;}
             }
-            return ready ? CombinedPad.connect() : null;
+            return ready && CombinedPad.hasSensors() ? CombinedPad.connect() : null;
         }
         void close(){
             if(service==null)return;

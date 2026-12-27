@@ -31,7 +31,8 @@ final class Session implements AutoCloseable {
     private CombinedPad combined;
     private final MotionService.Connection motionLink=new MotionService.Connection();
     private long checkMotion;
-    private boolean useCombined;
+    private final MotionStartup startup = new MotionStartup();
+    private boolean pairingPad, interactive;
     private int mouseOwner = -1;
     volatile long testUntil;
     volatile int motionSpeed;
@@ -96,10 +97,12 @@ final class Session implements AutoCloseable {
             String hint = "Hold SYNC on the " + other + " Joy-Con";
             hint += active == 0 ? " or press SL and SR together to play sideways." : " to use both Joy-Cons.";
             Bridge.status(ready == 1 ? "Left Joy-Con connected" : "Right Joy-Con connected",hint);
+        } else if (startup.preparing()) {
+            Bridge.status("Preparing motion","Wait for the player lights to settle.");
         } else if (active == Grip.BOTH) {
             Bridge.status("Two players","");
         } else if (active == Grip.PAIR) {
-            Bridge.status("Player 1","");
+            Bridge.status("Player 1",startup.failed() ? "Motion unavailable. Buttons and sticks are ready." : "");
         } else {
             String button = grip.gameC ? "− and + together" : "C";
             Bridge.status(active == 1 ? "Left Joy-Con" : active == 2 ? "Right Joy-Con" : "Both connected",
@@ -207,29 +210,25 @@ final class Session implements AutoCloseable {
         }
         int physical=selected==4?(ready==3?4:0):selected&ready;
         int desired = grip.registeredPads(selected, physical);
+        boolean wantsPair = desired == Grip.PAIR && prefs.getBoolean("peanutsMotion",false);
         MotionWindow window=EdenService.motionWindow;
-        if(time>=checkMotion || desired!=Grip.PAIR && useCombined || desired==Grip.PAIR && outputs!=Grip.PAIR){
+        if (wantsPair && !pairingPad) window = EdenService.beforePair();
+        if(time>=checkMotion || wantsPair!=pairingPad){
             checkMotion=time+400;
-            useCombined=desired==Grip.PAIR && window!=MotionWindow.OTHER && prefs.getBoolean("peanutsMotion",false)
-                && context.getSystemService(android.os.PowerManager.class).isInteractive() && MotionService.allowed();
-            if(!useCombined) motionLink.close();
+            interactive=context.getSystemService(android.os.PowerManager.class).isInteractive();
         }
-        if (combined!=null && (!combined.live || !useCombined || desired!=Grip.PAIR)) {
+        pairingPad=wantsPair;
+        boolean motionWanted=wantsPair && window!=MotionWindow.OTHER && interactive;
+        boolean wasPreparing=startup.preparing();
+        if (combined!=null && (!combined.live || !motionWanted)) {
             combined.close();
             combined=null;
             outputs=0;
-            log("Restoring ordinary controls");
+            motionLink.close();
         }
-        if (desired==Grip.PAIR && combined==null && useCombined) {
-            combined=motionLink.connect(context,time);
-            if(combined!=null){
-                if(pads[4]!=null) pads[4].close();
-                pads[4]=null;
-                registerMotion(false);
-                outputs=Grip.PAIR;
-                log("Combined gamepad active");
-            }
-        }
+        startup.update(motionWanted,combined!=null,time);
+        if (!motionWanted || startup.failed()) motionLink.close();
+        desired=startup.registration(desired);
         if(desired!=outputs){
             for(int mode:new int[]{1,2,4}) {
                 if((desired&mode)==0 && pads[mode]!=null) {
@@ -246,8 +245,17 @@ final class Session implements AutoCloseable {
             }
             outputs=desired;
         }
-        if (active != physical || (wasChoosing && !grip.choosing())) {
-            active=physical;
+        if (startup.preparing()) {
+            combined=motionLink.connect(context,time);
+            if(combined!=null){
+                startup.update(true,true,time);
+                outputs=Grip.PAIR;
+                log("Combined gamepad active");
+            }
+        }
+        int playing=startup.registration(physical);
+        if (active != playing || wasPreparing!=startup.preparing() || (wasChoosing && !grip.choosing())) {
+            active=playing;
             show();
         }
         boolean feedback = prefs.getBoolean("rumble",true);
@@ -258,7 +266,8 @@ final class Session implements AutoCloseable {
         }
         for (Reader reader : readers) {
             if (reader == null || reader.ended || !halves[reader.index].ready) continue;
-            int slot = grip.slot(selected, reader.index);
+            boolean waiting = selected == Grip.PAIR && active == 0 && !grip.choosing();
+            int slot = waiting ? 0 : grip.slot(selected, reader.index);
             reader.link.updateLight(slot, time);
             reader.link.updateGrip(halves[reader.index].inGrip(time), time);
             reader.link.updateMotion(reader.index == 1 && (requested || Setup.testing),time);

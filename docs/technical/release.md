@@ -1,5 +1,21 @@
 # Release checks
 
+## Motion startup after 0.1.6 on Thor firmware 377
+
+All 24 offline checks passed. On the local timing build, the driver created one paired gamepad. Android reported both sensors before the lights settled on Player 1, about 0.57 seconds after the second Joy-Con connected. This is one measurement. Launch when both player lights settle.
+
+With Peanuts Native 0.2.3 already running, Android reported a gamepad before it reported the sensors. The game logged `has no gyroscope through Android`. The [separate Peanuts patch](../../patches/peanuts/) passed six tests of the motion reader with simulated input. We did not install a modified emulator.
+
+### Temporary offline test
+
+We turned off Wi-Fi and used a test build with the Shizuku connection removed. The Thor's administrator option launched a temporary controller helper. It dropped administrator privileges before accepting controller data. We verified the running process's user ID and effective capabilities. With simulated reports, Peanuts detected both sensors when we launched Zelda immediately after the driver signaled readiness. With the physical Joy-Cons, Peanuts assigned the pair to Player 1 and the player confirmed that aiming worked.
+
+The helper stopped automatically. We removed the trial and restored the regular Shizuku connection. This test did not cover offline startup after a reboot. The driver does not install an administrator startup script.
+
+## Signed 0.1.6 on Thor firmware 377
+
+Obtainium installed the same APK as the GitHub download. Shizuku and the driver started automatically on trusted Wi-Fi. The driver detected the home screen after reboot. Peanuts found the paired gyro on a fresh launch. The player lights could settle before the controller was ready.
+
 ## Signed 0.1.4 on AYN Thor firmware 377
 
 The installed APK matched `dec04458e5a39173097ffb076ade9ea39cd122650a92f9af6fb42fb4e9df0444`. All 16 offline checks passed, including shortcut suppression and recovery in both player modes.

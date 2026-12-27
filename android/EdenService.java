@@ -28,7 +28,7 @@ import java.nio.ByteOrder;
 public final class EdenService extends AccessibilityService implements InputManager.InputDeviceListener {
     private static final String EDEN = "dev.eden.eden_emulator";
     private static final String ODIN = "Odin Controller";
-    private static EdenService active;
+    private static volatile EdenService active;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable check = this::refresh;
     private final Runnable loading = this::refresh;
@@ -53,7 +53,6 @@ public final class EdenService extends AccessibilityService implements InputMana
             disableSelf();
             return;
         }
-        active = this;
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         android.content.ComponentName component = home.resolveActivity(getPackageManager());
         if (component != null) launcher = component.getPackageName();
@@ -61,6 +60,7 @@ public final class EdenService extends AccessibilityService implements InputMana
         panel = new StylePanel(this, main);
         input = getSystemService(InputManager.class);
         input.registerInputDeviceListener(this, main);
+        active = this;
         changed();
     }
 
@@ -83,15 +83,25 @@ public final class EdenService extends AccessibilityService implements InputMana
     @Override public void onInputDeviceChanged(int id) { changed(); }
     @Override public void onInputDeviceAdded(int id) {
         if (!alone()) stop();
-        InputDevice device = input.getInputDevice(id);
-        if (device != null && Pad.PAIR.equals(device.getName()) && motionWindow == MotionWindow.OTHER
-                && getSharedPreferences("pad", 0).getBoolean("peanutsMotion", false)) {
-            checkHomeOnConnection();
-        }
         changed();
     }
 
-    // Home can already have focus when the service starts after a reboot.
+    // Check before creating any gamepad. Home may already have focus at service startup.
+    static MotionWindow beforePair() throws InterruptedException {
+        EdenService service = active;
+        if (service == null || motionWindow != MotionWindow.OTHER) return motionWindow;
+        java.util.concurrent.CountDownLatch checked = new java.util.concurrent.CountDownLatch(1);
+        service.main.post(() -> {
+            try {
+                if (service == active && motionWindow == MotionWindow.OTHER) service.checkHomeOnConnection();
+            } finally {
+                checked.countDown();
+            }
+        });
+        checked.await(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        return motionWindow;
+    }
+
     private void checkHomeOnConnection() {
         for (AccessibilityWindowInfo window : getWindows()) {
             if (!window.isFocused() || window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
