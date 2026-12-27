@@ -5,6 +5,7 @@ import java.util.Arrays;
 final class CombinedChecks {
     public static void main(String[] args) {
         checkStartup();
+        checkTwoPlayers();
         String app="dev.nxnative.android.peanuts", home="com.iisulauncher";
         MotionWindow ready=MotionWindow.OTHER.changed(0,home,"Main","another.launcher");
         assert ready==MotionWindow.READY;
@@ -52,6 +53,43 @@ final class CombinedChecks {
             assert (pad.update(v,null)[6]&255)==new int[]{40,72,24,136}[i];
         }
         System.out.println("OK: combined sticks, hat, ABXY, L+R, trigger and independent motion");
+    }
+
+    private static void checkTwoPlayers() {
+        Grip grip = new Grip(false);
+        for (int first=0; first<2; first++) {
+            grip.playerOne = first;
+            assert grip.motionSide(Grip.BOTH,1) == first;
+            assert grip.motionSide(Grip.BOTH,2) == 1-first;
+            assert grip.motionSide(Grip.PAIR,Grip.PAIR) == 1;
+            assert grip.motionSide(1,1)==0 && grip.motionSide(2,1)==1;
+        }
+        byte[] frame=new byte[63];
+        AccessoryChecks.put(frame,48,100);
+        AccessoryChecks.put(frame,50,300);
+        AccessoryChecks.put(frame,52,4096);
+        AccessoryChecks.put(frame,54,819);
+        AccessoryChecks.put(frame,56,-819);
+        int[] buttons=new Buttons().current;
+        CombinedReport first=new CombinedReport(), second=new CombinedReport();
+        byte[] l=first.update(buttons,frame,1);
+        byte[] r=second.update(buttons,frame,2);
+        assert (short)Protocol.word(l,15)==-600 && Protocol.word(l,17)==200;
+        assert Protocol.word(r,15)==600 && (short)Protocol.word(r,17)==-200;
+        assert Protocol.word(l,19)==8192 && Protocol.word(r,19)==8192;
+        assert (short)Protocol.word(l,9)==939 && (short)Protocol.word(r,9)==-939;
+        first.update(buttons,null,2);
+        for (int i=9;i<21;i++) assert l[i]==0;
+        assert (short)Protocol.word(r,9)==-939;
+        assert second.clearMotion();
+        assert !second.clearMotion();
+        for (int i=9;i<21;i++) assert r[i]==0;
+        MotionStartup start=new MotionStartup();
+        start.update(true,false,0);
+        assert start.registration(Grip.BOTH)==0;
+        start.fallback();
+        assert start.registration(Grip.BOTH)==Grip.BOTH;
+        System.out.println("OK: independent sideways sensors, reversed joins, source changes and fallback");
     }
 
     private static void checkStartup() {

@@ -29,6 +29,11 @@ final class Grip {
         return layout == BOTH && side != playerOne ? 2 : 1;
     }
 
+    // The pair uses the right sensor. In split play the player follows the join order.
+    int motionSide(int layout, int pad) {
+        return pad == PAIR ? 1 : source(layout, pad)-1;
+    }
+
     int registeredPads(int layout, int physical) {
         if (physical == 0 || physical == PAIR) return physical;
         if (layout != BOTH) return 1;

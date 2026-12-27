@@ -18,10 +18,12 @@ final class MotionStartup {
         return state;
     }
 
+    void fallback() { state = State.FALLBACK; }
+
     boolean preparing() { return state == State.PREPARING; }
     boolean failed() { return state == State.FALLBACK; }
 
     int registration(int desired) {
-        return preparing() && desired == Grip.PAIR ? 0 : desired;
+        return preparing() ? 0 : desired;
     }
 }

@@ -28,14 +28,21 @@ final class Session implements AutoCloseable {
     final Pad[] pads=new Pad[5];
     private final Pointer[] pointers = {new Pointer(),new Pointer()};
     private Pad mouse, sensor;
-    private CombinedPad combined;
     private final MotionService.Connection motionLink=new MotionService.Connection();
     private long checkMotion;
-    private final MotionStartup startup = new MotionStartup();
-    private boolean pairingPad, interactive;
+    private final MotionStartup startup = motionLink.startup;
+    private boolean motionEnabled, interactive;
     private int mouseOwner = -1;
     volatile long testUntil;
-    volatile int motionSpeed;
+    private static final Object VIBRATION = new Object();
+    private long nextVibration = Long.MAX_VALUE;
+
+    static void feedbackChanged() {
+        Session session = Bridge.current.get();
+        if (session != null) session.events.offer(VIBRATION);
+    }
+
+    volatile int leftSpeed, rightSpeed;
     final Reader[] readers=new Reader[2];
     final android.content.SharedPreferences prefs;
     int selected,outputs;
@@ -52,6 +59,7 @@ final class Session implements AutoCloseable {
 
     final class Reader extends Thread {
         final JoyRadio link;
+        final Rumble.Envelope vibration = new Rumble.Envelope();
         final int index;
         final BlockingQueue<byte[]> reports=new LinkedBlockingQueue<>(256);
         volatile boolean ended;
@@ -196,11 +204,13 @@ final class Session implements AutoCloseable {
         }
         int ready=(l.ready?1:0)|(r.ready?2:0);
         updateMouse(index,frame,time);
-        if (index == 1 && frame != null && Setup.testing) {
+        if (frame != null && Setup.testing) {
             int speed = 0;
             for (int offset=54; offset<=58; offset+=2)
                 speed = Math.max(speed, Math.abs((short)word(frame,offset)));
-            motionSpeed = Math.round(speed * 0.07f);
+            int degrees = Math.round(speed * 0.07f);
+            if (index == 0) leftSpeed = degrees;
+            else rightSpeed = degrees;
         }
         if (ready != 0 && pads[0] == null) {
             pads[0] = new Pad(0);
@@ -211,25 +221,19 @@ final class Session implements AutoCloseable {
         }
         int physical=selected==4?(ready==3?4:0):selected&ready;
         int desired = grip.registeredPads(selected, physical);
-        boolean wantsPair = desired == Grip.PAIR && prefs.getBoolean("peanutsMotion",false);
+        boolean wantsMotion = desired != 0 && prefs.getBoolean("peanutsMotion",false);
         MotionWindow window=EdenService.motionWindow;
-        if (wantsPair && !pairingPad) window = EdenService.beforePair();
-        if(time>=checkMotion || wantsPair!=pairingPad){
+        if (wantsMotion && !motionEnabled) window = EdenService.beforePair();
+        if(time>=checkMotion || wantsMotion!=motionEnabled){
             checkMotion=time+400;
             interactive=context.getSystemService(android.os.PowerManager.class).isInteractive();
         }
-        pairingPad=wantsPair;
-        boolean motionWanted=wantsPair && window!=MotionWindow.OTHER && interactive;
+        motionEnabled=wantsMotion;
+        boolean motionWanted=wantsMotion && window!=MotionWindow.OTHER && interactive;
         boolean wasPreparing=startup.preparing();
-        if (combined!=null && (!combined.live || !motionWanted)) {
-            combined.close();
-            combined=null;
-            outputs=0;
-            motionLink.close();
-        }
-        startup.update(motionWanted,combined!=null,time);
-        if (!motionWanted || startup.failed()) motionLink.close();
-        desired=startup.registration(desired);
+        int motionModes = motionWanted ? desired : 0;
+        motionLink.update(motionModes,time);
+        desired = motionWanted && !startup.failed() ? 0 : desired;
         if(desired!=outputs){
             for(int mode:new int[]{1,2,4}) {
                 if((desired&mode)==0 && pads[mode]!=null) {
@@ -246,24 +250,20 @@ final class Session implements AutoCloseable {
             }
             outputs=desired;
         }
-        if (startup.preparing()) {
-            combined=motionLink.connect(time);
-            if(combined!=null){
-                startup.update(true,true,time);
-                outputs=Grip.PAIR;
-                log("Combined gamepad active");
-            }
-        }
         int playing=startup.registration(physical);
         if (active != playing || wasPreparing!=startup.preparing() || (wasChoosing && !grip.choosing())) {
             active=playing;
             show();
         }
-        boolean feedback = prefs.getBoolean("rumble",true);
-        boolean requested = combined!=null ? window==MotionWindow.GAME && combined.motion : streamMotion(index,frame,time);
-        if(combined!=null){
-            byte[] sample = requested && index==1 && frame!=null && word(frame,42)+word(frame,44)!=0 ? frame : null;
-            combined.send(l,r,grip,sample,time);
+        int requested = streamMotion(index,frame,time) ? 2 : 0;
+        for (int mode=1; mode<=Grip.PAIR; mode*=2) {
+            CombinedPad pad = motionLink.get(mode);
+            if (pad == null) continue;
+            int side = grip.motionSide(selected,mode);
+            boolean enabled = window == MotionWindow.GAME && pad.motion && halves[side].ready;
+            if (enabled) requested |= 1 << side;
+            byte[] sample = enabled && index==side && frame!=null && word(frame,42)+word(frame,44)!=0 ? frame : null;
+            pad.send(grip.source(selected,mode),l,r,grip,sample,enabled,time);
         }
         for (Reader reader : readers) {
             if (reader == null || reader.ended || !halves[reader.index].ready) continue;
@@ -271,12 +271,9 @@ final class Session implements AutoCloseable {
             int slot = waiting ? 0 : grip.slot(selected, reader.index);
             reader.link.updateLight(slot, time);
             reader.link.updateGrip(halves[reader.index].inGrip(time), time);
-            reader.link.updateMotion(reader.index == 1 && (requested || Setup.testing),time);
-            int player = selected == Grip.PAIR ? Grip.PAIR : grip.player(selected,reader.index);
-            boolean assigned = active == Grip.PAIR || (active & (1 << reader.index)) != 0;
-            boolean game = combined!=null ? combined.vibrating : assigned && pads[player] != null && pads[player].vibrating(time);
-            reader.link.idle.streaming = requested || Setup.visible || game || grip.muted();
-            reader.link.vibrate((Setup.visible && time < testUntil) || (feedback && game),time);
+            boolean streaming = (requested & (1 << reader.index)) != 0;
+            reader.link.updateMotion(streaming || Setup.testing,time);
+            reader.link.idle.streaming = streaming || Setup.visible || grip.muted();
         }
         if (pads[0] != null) {
             Shortcuts keys = grip.shortcuts;
@@ -289,6 +286,31 @@ final class Session implements AutoCloseable {
             pads[i].send(events);
         }
     }
+    private void updateVibration(long time) {
+        boolean feedback = prefs.getBoolean("rumble", true);
+        boolean enhanced = prefs.getBoolean("enhancedRumble", true);
+        int fallback = prefs.getInt("fallbackStrength", Rumble.DEFAULT_FALLBACK_PERCENT);
+        boolean test = Setup.visible && time < testUntil;
+        nextVibration = test ? testUntil : Long.MAX_VALUE;
+        for (Reader reader : readers) {
+            if (reader == null || reader.ended || !halves[reader.index].ready) continue;
+            int player = selected == Grip.PAIR ? Grip.PAIR : grip.player(selected, reader.index);
+            boolean assigned = active == Grip.PAIR || (active & (1 << reader.index)) != 0;
+            int levels = 0;
+            if (test) levels = Rumble.ON_WITHOUT_LEVEL;
+            else if (feedback && assigned) {
+                CombinedPad motionPad = motionLink.get(player);
+                if (motionPad != null) levels = motionPad.rumble.levels;
+                else if (pads[player] != null) {
+                    levels = pads[player].levels(time);
+                    nextVibration = Math.min(nextVibration, pads[player].nextChange(time));
+                }
+            }
+            levels = reader.vibration.apply(levels, enhanced && feedback && assigned && !test, time);
+            nextVibration = Math.min(nextVibration, reader.link.vibrate(levels, fallback, time));
+        }
+    }
+
     void consume(Reader reader) throws Exception {
         int index=reader.index;
         if(reader!=readers[index]) return;
@@ -332,7 +354,8 @@ final class Session implements AutoCloseable {
             readers[index]=null;
             retryAt[index]=now()+(reader.link.syncing?1500:100);
             halves[index]=new Buttons.Half();
-            if (index == 1) motionSpeed = 0;
+            if (index == 0) leftSpeed = 0;
+            else rightSpeed = 0;
             route(index,null);
             show();
             if(!reader.link.syncing && !reader.receivedInput) {
@@ -388,9 +411,12 @@ final class Session implements AutoCloseable {
             if(failure!=0) throw new java.io.IOException("Scan error "+failure);
             if(readers[0]==null || readers[1]==null) scan(true);
             else if(scanning && halves[0].ready && halves[1].ready) scan(false);
-            Object event=events.poll(2,TimeUnit.SECONDS);
+            long wait = Math.max(0, Math.min(2000, nextVibration - now()));
+            Object event=events.poll(wait,TimeUnit.MILLISECONDS);
             if(event instanceof ScanResult) candidate((ScanResult)event);
             if(event instanceof Reader) consume((Reader)event);
+            long time = now();
+            if (event == VIBRATION || time >= nextVibration) updateVibration(time);
         }
     }
     @Override public void close(){
@@ -402,7 +428,6 @@ final class Session implements AutoCloseable {
         }
         closeMouse();
         for(Pad pad:pads) if(pad!=null)pad.close();
-        if(combined!=null)combined.close();
         motionLink.close();
         registerMotion(false);
     }

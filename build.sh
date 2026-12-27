@@ -11,6 +11,17 @@ if [[ ! -f "$api" || ! -x "$bt/d8" ]]; then
     exit 1
 fi
 bash check.sh
+ndk=${ANDROID_NDK_HOME:-"$sdk/ndk/28.2.13676358"}
+case "$(uname -s)" in
+    Darwin) host=darwin-x86_64 ;;
+    Linux) host=linux-x86_64 ;;
+    *) echo 'Use the Android NDK on Linux or macOS.' >&2; exit 1 ;;
+esac
+clang="$ndk/toolchains/llvm/prebuilt/$host/bin/clang"
+if [[ ! -x "$clang" ]]; then
+    echo "Set ANDROID_NDK_HOME to an Android NDK installation (tested with r28c)." >&2
+    exit 1
+fi
 out=$(mktemp -d "${TMPDIR:-/tmp}/joycon-build.XXXXXXXX")
 trap 'rm -rf -- "$out"' EXIT
 mkdir -p "$out/classes" "$out/dex" build
@@ -39,7 +50,16 @@ javac -proc:none --release 11 -cp "$api" -d "$out/classes" core/*.java android/*
 "$bt/aapt2" compile --dir android/res -o "$out/resources.zip"
 "$bt/aapt2" link -o "$out/base.apk" -I "$api" --manifest android/AndroidManifest.xml \
     --rename-manifest-package "$package" -A assets "$out/resources.zip"
-(cd "$out/dex" && zip -q ../base.apk classes.dex)
+build_effects() {
+    mkdir -p "$out/dex/lib/$1"
+    "$clang" --target="$2" -shared -fPIC -O2 -Wall -Wextra -Werror -Wl,-z,defs \
+        -o "$out/dex/lib/$1/libjoycon_effects.so" android/EffectPad.c
+}
+build_effects arm64-v8a aarch64-linux-android33
+build_effects armeabi-v7a armv7a-linux-androideabi33
+build_effects x86_64 x86_64-linux-android33
+build_effects x86 i686-linux-android33
+(cd "$out/dex" && zip -q ../base.apk classes.dex lib/*/*.so)
 "$bt/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"
 "$bt/apksigner" sign --v4-signing-enabled false --ks "$store" --ks-key-alias "$alias" \
     --ks-pass env:J2_STORE_PASSWORD --out "$out/signed.apk" "$out/aligned.apk"

@@ -40,18 +40,18 @@ public class AccessoryChecks {
         System.out.println("OK: motion reporting, retry, units and no trigger-to-stick mapping");
 
         Rumble rumble = new Rumble();
-        assert rumble.request(false,0) == null;
-        byte[] start = rumble.request(true,5);
+        assert rumble.request(0,100,0) == null;
+        byte[] start = rumble.request(Rumble.FULL,100,5);
         assert start.length == 17 && start[0] == 0 && start[1] == 0x50;
         for (int i=2; i<=12; i+=5)
             assert Arrays.equals(Arrays.copyOfRange(start,i,i+5),new byte[]{-121,-47,34,17,45});
-        assert Arrays.equals(start,rumble.request(true,6));
-        rumble.sent(true,6);
-        assert rumble.request(true,29) == null;
-        assert rumble.request(true,30)[1] == 0x51;
-        assert Arrays.equals(Arrays.copyOfRange(rumble.request(false,30),2,7),new byte[]{-121,1,32,17,0});
-        rumble.sent(false,30);
-        assert rumble.request(false,31) == null;
+        assert Arrays.equals(start,rumble.request(Rumble.FULL,100,6));
+        rumble.sent(6);
+        assert rumble.request(Rumble.FULL,100,29) == null;
+        assert rumble.request(Rumble.FULL,100,30)[1] == 0x51;
+        assert Arrays.equals(Arrays.copyOfRange(rumble.request(0,100,30),2,7),new byte[]{-121,1,32,17,0});
+        rumble.sent(30);
+        assert rumble.request(0,100,31) == null;
         System.out.println("OK: rumble packets, retry, rate limit and stop");
 
         Pointer p = new Pointer();
