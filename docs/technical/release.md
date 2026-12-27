@@ -1,5 +1,13 @@
 # Release checks
 
+## 0.1.10 on Thor firmware 377
+
+In Mario Kart 8 Deluxe on Eden 1f6734c, two physical Joy-Cons kept the same Android controller IDs when switching between one and two players. Both shoulder buttons reached Player 1 when paired. After splitting, each stick selected a different character. During the race, Android reported vibration on each controller separately and on both together. The player felt vibration on both sides.
+
+Eden had crashed while processing input from a missing controller in an earlier test. With the current motion setup, switching back to one player leaves Player 2 connected and idle in Eden. Eight simulated switches passed in one game session. A second test with simulated Joy-Cons also checked that the Thor could navigate the menu after both disconnected. A physical disconnect can still remove a controller while Eden processes an input.
+
+Peanuts Native 0.2.3 and Banana Native 0.4.0-preview detected motion sensors and vibration on both simulated controllers. Peanuts accepted L + R for Player 1 in Zelda. These single-player tests did not verify two-player gameplay in either app.
+
 ## 0.1.10 local player controls on Thor firmware 377
 
 The shortcut tests cover a three-second hold, release, repeated reports, the charging grip, the input tester and both player orders. On the Thor, holding C combined both controllers. Both confirmed light 1. Another hold split them again. Changing Player 1 in Settings swapped the lights and the picture. We restored right as Player 1 and left as Player 2.
@@ -14,7 +22,7 @@ Peanuts Native 0.2.3 detected two controller gyroscopes and accelerometers when 
 
 With a real pair switching to two controllers during play, the first build kept the old device for four seconds. The updated client explicitly shuts down the connection. A separate on-device socket check measured up to 1 ms to EOF across 20 closes. On the next in-game test, the driver switched to two controllers in 419 ms. Peanuts missed the second gyro. Reopening Zelda detected both gyros on the same Android devices. In a separate test, the [patched Peanuts motion reader](../../patches/peanuts/) received samples on all eight simulated connections across four pairs. Six needed a second lookup. We did not install a modified emulator.
 
-## 0.1.10 local two-player check on Thor firmware 377
+## Earlier 0.1.10 two-player test without the motion helper
 
 When the driver assigned Player 1 the Thor's ID directly, firmware 377 remapped Player 2 to the same ID. Eden still expected the original Player 2 ID. The local slots build restores 0.1.9 registration for sideways play. Android reported 2020:0111 and fffe:5b9c after both Joy-Cons connected. The first lacked vibration. The second retained it.
 

@@ -1,6 +1,6 @@
 # Joy-Con 2 Driver for Android
 
-Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. Buttons and sticks work without root. The optional motion setup for Peanuts uses the Thor’s administrator mode.
+Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. Buttons and sticks work without root. The optional motion setup for Peanuts and Banana Native uses the Thor’s administrator mode.
 
 **To reconnect, hold SYNC on each Joy-Con until the lights move.** You can do both at the same time. The driver listens in the background with setup closed. On Thor firmware 377, tapping a regular button such as A does not reliably reconnect a controller.
 
@@ -21,7 +21,7 @@ If another Joy-Con driver is running, stop its listener before you start this on
 1. Turn on Bluetooth. Open Joy-Con 2 Driver, select **Connect Joy-Cons** and allow **Nearby devices**. If you already finished setup, use **Settings → Driver**.
 2. Hold the small round **SYNC** button between SL and SR on each Joy-Con until the lights move. Release and keep both sticks centered until the driver sees both.
 3. Select **Keep the driver running**. In **Thor settings → Whitelist application → ⋮ → Add whitelist**, select **Joy-Con 2 Driver** and tap **Save**. Go back to the driver.
-4. To aim in Peanuts, select [**Motion controls**](#motion-controls). Otherwise select **Done** and open your game.
+4. For motion in Peanuts or Banana Native, select [**Motion controls**](#motion-controls). Otherwise select **Done** and open your game.
 
 You can close setup and use **Clear all** in Recents. The driver keeps running. If you use **Force stop** in Android settings, reopen Joy-Con 2 Driver and turn it on in **Settings**.
 
@@ -62,17 +62,17 @@ Check the gyro under **Test buttons and sticks**. Motion reporting stops when yo
 
 Under **Settings → Motion and vibration → Vibration style**, choose **Enhanced** (default) to boost soft effects and fade out short pulses over 96 milliseconds. Choose **Original** to use the strength Android sends. Both styles have the same maximum. When you play with both Joy-Cons as one controller, both receive the same effect.
 
-In Eden on Thor firmware 377, the first sideways controller can lose vibration when the Thor remaps it. Both players can still control their characters. Paired play uses a different controller ID and supports vibration on both halves.
+For vibration on both sideways Joy-Cons in Eden on Thor firmware 377, use the current [motion setup](#motion-controls) and [select both controllers in Eden](#switch-back-to-the-thor-in-eden). Without that setup, the Thor can disable vibration on Player 1.
 
 When Android sends only “on” or “off”, the driver uses **50%** for “on”. Change this under **Settings → Motion and vibration → Default strength**. Select a level to feel a short pulse. **Game vibration** turns all game effects on or off.
 
-If you set up Peanuts motion before 0.1.10, your existing helper still works for one pair with on/off rumble. For separate motion and variable vibration in Peanuts, [remove the old motion setup](#remove-motion-setup), restart, then [set up motion controls again](#motion-controls). Updating the APK alone leaves the old helper in place.
+If you set up motion before 0.1.10, your existing helper still works for one pair with on/off rumble. For separate motion and variable vibration, [remove the old motion setup](#remove-motion-setup), restart, then [set up motion controls again](#motion-controls). Updating the APK alone leaves the old helper in place.
 
 If the emulator vibrates the console instead, select the controller as its vibration output.
 
-### Aim with the Joy-Cons in Peanuts
+### Motion in Peanuts and Banana Native
 
-On Thor firmware 377, a pair uses the right Joy-Con for aiming. In two-player mode each Joy-Con has its own motion sensors and vibration. Peanuts Native 0.2.3 can show a PlayStation icon because the driver uses that controller format for motion and sticks. Games that require an individual Nintendo Joy-Con may still refuse the controller.
+On Thor firmware 377, a pair uses the right Joy-Con for aiming. In two-player mode each Joy-Con has its own motion sensors and vibration. Android sees a PlayStation-style controller for each player. Peanuts can show a PlayStation icon. Games that require an individual Nintendo Joy-Con may still refuse the controller.
 
 #### Motion controls
 
@@ -80,7 +80,7 @@ Choose **Motion controls** during first setup or under **Settings → Motion and
 
 If it says **Set up**, follow the steps on screen. The Thor uses administrator access at startup. A bad startup script can prevent the device from starting. Run only the file you just saved from a build you trust. Skip motion if you already use another startup script.
 
-1. If prompted, select **Open Accessibility**. Turn on **Joy-Con 2 Driver · Peanuts and Eden**, then go back. This lets the driver detect Peanuts and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden).
+1. If prompted, select **Open Accessibility**. Turn on **Joy-Con 2 Driver · Peanuts and Eden**, then go back. This lets the driver detect Peanuts and Banana Native and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden).
 2. Choose **Enable motion controls**. The driver saves a file to Downloads. Tap **Open Thor settings**.
 3. Scroll down to **Run script as Root**. Select the file shown by the driver, usually **InstallJoyMotion.sh**. Tap **Run** and restart the Thor.
 4. Check that **Motion controls** says **On**. The Thor can display “Run script completed” even if setup failed. Delete the downloaded file once you confirm it worked.
@@ -101,7 +101,11 @@ If the driver says **Motion unavailable**, buttons and sticks still work. Check 
 
 ### Switch back to the Thor in Eden
 
-On firmware 377, set Player 1 in Eden to **Joy-Con 2 P1**. In the driver, open **Settings → Player 1 in Eden → Open Accessibility** and enable **Joy-Con 2 Driver · Peanuts and Eden**. With both Joy-Cons disconnected, the driver can route the Thor controls to Player 1.
+On firmware 377, open **Settings → Player 1 in Eden → Open Accessibility** in the driver. Enable **Joy-Con 2 Driver · Peanuts and Eden**.
+
+Connect both Joy-Cons and switch to two players. In Eden, select **Joy-Con 2 P1** for Player 1 and **Joy-Con 2 P2** for Player 2. With the current motion setup, the names include **Wireless Controller**. Select them again if you previously used the shorter names. This changes the controllers for all games that use Eden's global settings.
+
+Hold **C** for three seconds to combine the controllers. Eden may still list Player 2. That controller stays idle so Eden can finish processing earlier inputs. When both Joy-Cons disconnect, the driver can send the Thor's controls to Player 1.
 
 Accessibility lets the driver read on-screen controls and use Quick Settings. After a restart it may cycle Controller style back to Standard. Other apps could then read or simulate gamepad input until the next restart. Turn the Accessibility service off to disable both this feature and Peanuts motion.
 
