@@ -2,7 +2,9 @@
 
 ## 0.1.10 local player controls on Thor firmware 377
 
-The shortcut tests cover a three-second hold, release, repeated reports, the charging grip, the input tester and both player orders. On the Thor, the Settings screen opened with the right Joy-Con as Player 1. We selected Left, reopened Settings and switched back to Right.
+The shortcut tests cover a three-second hold, release, repeated reports, the charging grip, the input tester and both player orders. On the Thor, holding C combined both controllers. Both confirmed light 1. Another hold split them again. Changing Player 1 in Settings swapped the lights and the picture. We restored right as Player 1 and left as Player 2.
+
+In Peanuts Native 0.2.3, we used **Rumble to find** once on the right Joy-Con and twice on the left. The player felt that pattern and Android reported matching start and stop events on separate controllers. The Peanuts settings screen counted the built-in Thor controller first. The game can assign a different order when players join.
 
 ## 0.1.10 local motion checks on Thor firmware 377
 
