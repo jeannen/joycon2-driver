@@ -54,6 +54,8 @@ final class Session implements AutoCloseable {
         }
         @Override public void run(){
             try {
+                // Give the Thor time to select its local address after a saved wake.
+                if (!link.syncing) Thread.sleep(350);
                 link.open(context);
                 while(!isInterrupted()){
                     byte[] report=link.report();
