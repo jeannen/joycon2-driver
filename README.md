@@ -66,11 +66,16 @@ This option is for the AYN Thor on firmware 377. We tested it with Peanuts Nativ
 1. Install [Shizuku](https://github.com/RikkaApps/Shizuku/releases). Follow its [wireless debugging guide](https://shizuku.rikka.app/guide/setup/) to pair it with Android and start it. Use a Wi-Fi network you trust.
 2. In Android **Accessibility**, enable **Joy-Con 2 Driver · Peanuts and Eden**. This service checks which screen is open. It also enables the Eden behavior below.
 3. In Joy-Con 2 Driver, open **Settings → Motion and vibration → Motion in Peanuts**. Grant Shizuku access only if you trust this build. It lets the driver run Android debugging tools, including tools that can simulate input. Revoke access in Shizuku under **Authorized applications**.
-4. Connect both Joy-Cons as one controller on the home screen. Wait a few seconds after the lights settle, then start the game. Press **L + R** on the Joy-Cons at the Players screen. Check that Player 1 says **Joy-Con 2**. The PlayStation icon is expected. The driver uses that controller format to send both sticks and motion together.
+4. On the Thor home screen, hold **SYNC** on each Joy-Con. Use the two halves as one controller. Wait for both lights to settle on Player 1 before you start the game. **On version 0.1.6 from Obtainium, wait a few extra seconds.** That release can light up before motion is ready.
+5. On the Players screen, press **L + R** on the Joy-Cons. Check that Player 1 says **Joy-Con 2**. The PlayStation icon is expected. The driver uses that controller format to send both sticks and motion together.
 
-Move the right Joy-Con to aim. The game decides when to use motion. If the game only responds to tilting the Thor, close the game and start it again with both Joy-Cons already connected.
+Move the right Joy-Con to aim. The game decides when to use motion.
 
-After a restart, check whether Shizuku is running. [Shizuku 13.6](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0) supports automatic startup on Android 13 or later on trusted Wi-Fi. Its **Start on boot (root)** switch also controls wireless startup. This requires wireless pairing and permission to change secure settings. Shizuku can turn debugging back on and keep previously authorized computers trusted. If it does not start, open Shizuku and tap **Start** under wireless debugging.
+**If tilting the Thor still moves the camera**, check that Shizuku is running. Save your progress, close the game and start it again with the Joy-Cons already connected. Peanuts 0.2.3 can miss the gyro if you connect during play. Developers can try the [optional Peanuts patch](patches/peanuts/) for that case.
+
+**If you build from source**, start the game as soon as the lights settle. The driver now checks both sensors first. If setup takes longer than eight seconds, the driver shows **Motion unavailable** and enables the buttons and sticks.
+
+**After restarting the Thor**, [Shizuku 13.6](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0) can start automatically on Android 13 or later on trusted Wi-Fi. The Joy-Cons send motion over Bluetooth. Wi-Fi is used to start Shizuku through Android wireless debugging. Its **Start on boot (root)** switch also controls wireless startup. This requires wireless pairing and permission to change secure settings. Shizuku can turn debugging back on and keep previously authorized computers trusted. If it does not start, open Shizuku and tap **Start** under wireless debugging.
 
 ### Switch back to the Thor in Eden
 
