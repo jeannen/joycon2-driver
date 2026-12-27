@@ -1,0 +1,52 @@
+package dev.joycon2.driver;
+
+import java.io.*;
+import android.net.LocalSocket;
+import android.net.LocalSocketAddress;
+
+// The socket is local to the Thor. Accept the Shizuku shell identity only.
+final class CombinedPad implements AutoCloseable {
+    static final String NAME="Joy-Con 2 Pair Wireless Controller Touchpad";
+    private final LocalSocket socket=new LocalSocket();
+    private final CombinedReport report=new CombinedReport();
+    private final Buttons buttons=new Buttons();
+    volatile boolean live=true, motion, vibrating;
+    private boolean initial=true;
+    private long nextSend;
+    static CombinedPad connect() {
+        CombinedPad pad=new CombinedPad();
+        try {
+            pad.socket.connect(new LocalSocketAddress("joycon2.motion.peanuts.v1"));
+            if(pad.socket.getPeerCredentials().getUid()!=2000) throw new IOException("Expected Shizuku shell");
+            pad.socket.setSoTimeout(500);
+            if(pad.socket.getInputStream().read()!=42) throw new IOException("No gamepad");
+            pad.socket.setSoTimeout(0);
+            new Thread(pad::feedback,"Joy-Con feedback").start();
+            return pad;
+        } catch(IOException e) {
+            pad.close();
+            return null;
+        }
+    }
+    private void feedback(){
+        try {
+            InputStream in=socket.getInputStream();
+            for(int c; (c=in.read())!=-1; ){
+                if(c==1 || c==0) motion=c==1;
+                if(c==2 || c==3) vibrating=c==3;
+            }
+        } catch(IOException ignored){} finally {close();}
+    }
+    void send(Buttons.Half l,Buttons.Half r,Grip grip,byte[] sample,long time){
+        boolean changed=!buttons.update(Grip.PAIR,l,r,grip).isEmpty();
+        if(!initial && !changed && sample==null && time<nextSend) return;
+        initial=false;
+        nextSend=time+1000;
+        try { socket.getOutputStream().write(report.update(buttons.current,sample)); }
+        catch(IOException e){close();}
+    }
+    public void close(){
+        live=false;
+        try {socket.close();}catch(IOException ignored){}
+    }
+}

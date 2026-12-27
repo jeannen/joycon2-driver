@@ -72,6 +72,7 @@ public final class Bridge extends Service {
             .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
         startForeground(7,note);
         running=true;
+        EdenService.driverChanged();
         stopping=false;
         battery="";
         listen();
@@ -127,6 +128,7 @@ public final class Bridge extends Service {
     }
     void halt(){
         running=false;
+        EdenService.driverChanged();
         stopping=true;
         if(worker!=null) worker.interrupt();
         handler.removeCallbacksAndMessages(null);
@@ -139,6 +141,7 @@ public final class Bridge extends Service {
         unregisterReceiver(observer);
         stopping=true;
         running=false;
+        EdenService.driverChanged();
         if(worker!=null)worker.interrupt();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();

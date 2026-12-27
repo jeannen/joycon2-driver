@@ -1,0 +1,234 @@
+package dev.joycon2.driver;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
+import android.content.Intent;
+import android.hardware.input.InputManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructPollfd;
+import android.util.Log;
+import android.view.InputDevice;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileReader;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/** Optional service. Reserve Eden's first external slot only while the Thor is playing alone. */
+public final class EdenService extends AccessibilityService implements InputManager.InputDeviceListener {
+    private static final String EDEN = "dev.eden.eden_emulator";
+    private static final String ODIN = "Odin Controller";
+    private static EdenService active;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable check = this::refresh;
+    private final Runnable loading = this::refresh;
+    private final Runnable start = this::startPad;
+    private int loadingWindow = -1;
+    private int attempts;
+    private InputManager input;
+    private StylePanel panel;
+    private Thread worker;
+    private boolean tried;
+
+    static boolean supported() {
+        return "AYN Thor".equals(Build.MODEL) && "Thor_V1.0.0.377_20260206_165408_user".equals(Build.DISPLAY);
+    }
+
+    static void driverChanged() {
+        if (active != null) active.changed();
+    }
+
+    @Override protected void onServiceConnected() {
+        if (!supported()) {
+            disableSelf();
+            return;
+        }
+        active = this;
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        android.content.ComponentName component = home.resolveActivity(getPackageManager());
+        if (component != null) launcher = component.getPackageName();
+        motionWindow = MotionWindow.READY;
+        panel = new StylePanel(this, main);
+        input = getSystemService(InputManager.class);
+        input.registerInputDeviceListener(this, main);
+        changed();
+    }
+
+    private void changed() {
+        if (active == this && !main.hasCallbacks(check)) main.postDelayed(check, 80);
+    }
+
+    private String launcher = "";
+    static volatile MotionWindow motionWindow = MotionWindow.OTHER;
+    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if(event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.getPackageName()!=null){
+            MotionWindow next=motionWindow.changed(event.getDisplayId(), event.getPackageName().toString(),
+                String.valueOf(event.getClassName()), launcher);
+            if (next!=motionWindow) Log.i("JoyConDriver","Motion window "+next);
+            motionWindow=next;
+        }
+        changed();
+    }
+    @Override public void onInputDeviceRemoved(int id) { changed(); }
+    @Override public void onInputDeviceChanged(int id) { changed(); }
+    @Override public void onInputDeviceAdded(int id) {
+        if (!alone()) stop();
+        changed();
+    }
+
+    private boolean playing() {
+        if (!getSystemService(PowerManager.class).isInteractive()) return false;
+        if (getSystemService(KeyguardManager.class).isKeyguardLocked()) return false;
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (!window.isFocused() || !"Eden".equals(String.valueOf(window.getTitle()))) continue;
+            AccessibilityNodeInfo root = window.getRoot();
+            if (root != null && EDEN.equals(root.getPackageName()) &&
+                    !root.findAccessibilityNodeInfosByViewId(EDEN + ":id/surface_input_overlay").isEmpty()) {
+                return true;
+            }
+            // Eden can finish loading the game inside the same window without another focus event.
+            if (loadingWindow != window.getId()) {
+                loadingWindow = window.getId();
+                attempts = 0;
+            }
+            if (attempts < 30 && !main.hasCallbacks(loading)) {
+                attempts++;
+                main.postDelayed(loading, 500);
+            }
+            return false;
+        }
+        return false;
+    }
+
+    private boolean alone() {
+        boolean thor = false;
+        for (int id : input.getInputDeviceIds()) {
+            InputDevice device = input.getInputDevice(id);
+            if (device == null) continue;
+            String name = device.getName();
+            if (ODIN.equals(name)) thor = true;
+            else if (Pad.BUILT_IN.equals(name)) {
+                if (worker == null) return false;
+            } else if (name.startsWith(Pad.PREFIX) || device.supportsSource(InputDevice.SOURCE_JOYSTICK)) {
+                return false;
+            }
+        }
+        return thor;
+    }
+
+    boolean wantsBuiltIn() {
+        return active == this && Bridge.running && alone();
+    }
+
+    boolean needed() {
+        return wantsBuiltIn() && playing();
+    }
+
+    private void refresh() {
+        if (panel.busy()) return;
+        if (!needed()) {
+            stop();
+            return;
+        }
+        // Give an existing Thor Slider pad time to register before taking the slot.
+        if (worker == null && !tried && !main.hasCallbacks(start)) main.postDelayed(start, 180);
+    }
+
+    private void startPad() {
+        if (worker != null || tried || panel.busy() || !needed()) return;
+        tried = true;
+        worker = new Thread(this::runPad, "Eden Player 1");
+        worker.start();
+    }
+
+    private void stop() {
+        main.removeCallbacks(start);
+        tried = false;
+        if (worker != null) worker.interrupt();
+    }
+
+    @Override public void onInterrupt() { stop(); }
+
+    @Override public boolean onUnbind(Intent intent) {
+        motionWindow=MotionWindow.OTHER;
+        if (active == this) active = null;
+        if (input != null) input.unregisterInputDeviceListener(this);
+        if (panel != null) panel.close();
+        main.removeCallbacksAndMessages(null);
+        stop();
+        return super.onUnbind(intent);
+    }
+
+    void retry() {
+        tried = false;
+        changed();
+    }
+
+    private static boolean odin() throws IOException {
+        try (BufferedReader in = new BufferedReader(new FileReader("/sys/class/input/event9/device/name"))) {
+            return ODIN.equals(in.readLine());
+        }
+    }
+
+    private void runPad() {
+        Thread current = Thread.currentThread();
+        FileDescriptor device = null;
+        try {
+            if (!odin() || current.isInterrupted()) return;
+            device = Os.open("/dev/input/event9", OsConstants.O_RDONLY | OsConstants.O_CLOEXEC, 0);
+            if (!odin() || current.isInterrupted()) return;
+            try (Pad pad = Pad.builtIn()) {
+                read(device, pad);
+            }
+        } catch (ErrnoException e) {
+            if (device == null && e.errno == OsConstants.EACCES && !current.isInterrupted()) {
+                main.post(() -> {
+                    if (worker == current && needed()) panel.start();
+                });
+            } else Log.w("JoyConDriver", "Eden controller unavailable", e);
+        } catch (IOException e) {
+            Log.w("JoyConDriver", "Eden controller unavailable", e);
+        } finally {
+            if (device != null) try { Os.close(device); } catch (ErrnoException ignored) {}
+            main.post(() -> {
+                if (worker == current) worker = null;
+                if (!tried) changed();
+            });
+        }
+    }
+
+    private static void read(FileDescriptor fd, Pad pad) throws IOException, ErrnoException {
+        ByteBuffer data = ByteBuffer.allocate(24 * 64).order(ByteOrder.LITTLE_ENDIAN);
+        StructPollfd poll = new StructPollfd();
+        poll.fd = fd;
+        poll.events = (short) OsConstants.POLLIN;
+        StructPollfd[] fds = {poll};
+        ThorButtons buttons = new ThorButtons();
+        reading: while (!Thread.currentThread().isInterrupted() && pad.process.isAlive()) {
+            if (Os.poll(fds, 35) == 0) continue;
+            if ((poll.revents & OsConstants.POLLIN) == 0) break;
+            data.clear();
+            int bytes = Os.read(fd, data);
+            if (bytes <= 0) break;
+            for (int pos = 0; pos + 24 <= bytes; pos += 24) {
+                int type = data.getShort(pos + 16);
+                int code = data.getShort(pos + 18);
+                if (Thread.currentThread().isInterrupted()) break reading;
+                if (type == 0 && code == 0) pad.send(buttons.report());
+                else buttons.accept(type, code, data.getInt(pos + 20));
+            }
+        }
+        buttons.clear();
+        pad.send(buttons.report());
+    }
+}

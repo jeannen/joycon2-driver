@@ -5,7 +5,7 @@ final class Shortcuts {
     static final int[] KEYS = {256,257,158,172,29,125,31};
     private static final String SCREENSHOT =
         "1,29,1,1,125,1,1,31,1,0,0,0,1,31,0,1,125,0,1,29,0,";
-    private boolean capture, home, consumed, plusSent;
+    private boolean capture, home, homeSent, consumed, plusSent;
     private long plusSince = -1;
     private int rear;
     boolean screenshot, back, goHome;
@@ -16,7 +16,7 @@ final class Shortcuts {
         boolean house = r.ready && (r.aux & 16) != 0;
         boolean plus = r.ready && (r.aux & 2) != 0;
         int menu = (l.aux & 1) | (plus ? 2 : 0);
-        goHome = !muted && house && !home;
+        goHome = !muted && house && (!home || goHome);
         home = house;
         screenshot = false;
         back = false;
@@ -55,15 +55,20 @@ final class Shortcuts {
 
     String events(Buttons.Half l, Buttons.Half r, boolean paired, boolean muted) {
         int down = paired && !muted ? (l.rear ? 1 : 0) | (r.rear ? 2 : 0) : 0;
-        if (down == rear && !goHome && !screenshot && !back) return "";
+        // Keep HOME down until the physical release, including across stick reports.
+        boolean sendHome = goHome && !muted;
+        if (down == rear && sendHome == homeSent && !screenshot && !back) return "";
         StringBuilder out = new StringBuilder();
         for (int i=0; i<2; i++) {
             if (((down ^ rear) & (1 << i)) != 0)
                 out.append("1,").append(KEYS[i]).append(',').append((down >> i) & 1).append(',');
         }
         rear = down;
-        if (goHome) out.append("1,172,1,0,0,0,1,172,0,");
-        else if (screenshot) out.append(SCREENSHOT);
+        if (sendHome != homeSent) {
+            out.append(sendHome ? "1,172,1," : "1,172,0,");
+            homeSent = sendHome;
+        }
+        if (screenshot) out.append(SCREENSHOT);
         else if (back) out.append("1,158,1,0,0,0,1,158,0,");
         return out.toString();
     }

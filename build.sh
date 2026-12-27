@@ -34,11 +34,25 @@ case "${1:-debug}" in
         ;;
     *) echo 'Usage: bash build.sh [debug|release]' >&2; exit 2 ;;
 esac
-javac -proc:none --release 11 -cp "$api" -d "$out/classes" core/*.java android/*.java
-"$bt/d8" --min-api 33 --lib "$api" --output "$out/dex" "$out"/classes/dev/joycon2/driver/*.class
+# Resolve only the Android classes used by the optional Shizuku integration.
+mkdir -p build/deps "$out/lib"
+while read -r digest module; do
+    artifact="$module-13.1.5.aar"
+    archive="build/deps/$artifact"
+    if [[ ! -f "$archive" ]]; then
+        curl -fsSL --retry 2 "https://repo.maven.apache.org/maven2/dev/rikka/shizuku/$module/13.1.5/$artifact" -o "$out/$artifact"
+        printf '%s  %s\n' "$digest" "$out/$artifact" | shasum -a 256 -c -
+        mv "$out/$artifact" "$archive"
+    fi
+    printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -
+    unzip -p "$archive" classes.jar > "$out/lib/$module.jar"
+done < shizuku.sha256
+javac -proc:none --release 11 -cp "$api:$out/lib/*" -d "$out/classes" core/*.java android/*.java
+"$bt/d8" --min-api 33 --lib "$api" --output "$out/dex" "$out"/classes/dev/joycon2/driver/*.class "$out"/lib/*.jar
 "$bt/aapt2" compile --dir android/res -o "$out/resources.zip"
-"$bt/aapt2" link -o "$out/base.apk" -I "$api" --manifest android/AndroidManifest.xml \
-    --rename-manifest-package "$package" "$out/resources.zip"
+sed "s/android:authorities=\"dev.joycon2.driver.shizuku\"/android:authorities=\"$package.shizuku\"/" android/AndroidManifest.xml > "$out/AndroidManifest.xml"
+"$bt/aapt2" link -o "$out/base.apk" -I "$api" --manifest "$out/AndroidManifest.xml" \
+    --rename-manifest-package "$package" -A assets "$out/resources.zip"
 (cd "$out/dex" && zip -q ../base.apk classes.dex)
 "$bt/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"
 "$bt/apksigner" sign --v4-signing-enabled false --ks "$store" --ks-key-alias "$alias" \

@@ -9,6 +9,7 @@ final class Buttons {
     static final class Half {
         int face,aux,x,y,cx,cy;
         boolean ready, rear;
+        boolean mouse;
         private long attachedSince = -1, lastReport = -1;
         void observeGrip(byte[] report, long time) {
             // Charging grip on this pair: 20 xx 02. Loose: e0 ff 0f.
@@ -17,6 +18,7 @@ final class Buttons {
             else if (attachedSince < 0 || time - lastReport > 250) attachedSince = time;
             lastReport = time;
         }
+        boolean attached() { return attachedSince >= 0; }
         boolean inGrip(long time) {
             return attachedSince >= 0 && lastReport - attachedSince >= 350 && time - lastReport <= 250;
         }
@@ -62,6 +64,13 @@ final class Buttons {
         current[axis]=l.x; current[axis+1]=l.y; current[axis+2]=r.x; current[axis+3]=r.y;
         current[axis+4]=bit(l.face,2)-bit(l.face,3);
         current[axis+5]=bit(l.face,0)-bit(l.face,1);
+        if (l.mouse) maskMouse(0);
+        if (r.mouse) maskMouse(1);
+    }
+    private void maskMouse(int side) {
+        current[4+side] = current[6+side] = current[10+side] = 0;
+        int axis = KEYS.length + side*2;
+        current[axis] = current[axis+1] = 0;
     }
     void single(Half h,boolean left){
         if(left) face(h.face,0,3,2,1); else face(h.face,1,3,0,2);
@@ -71,6 +80,10 @@ final class Buttons {
         current[10]=bit(h.aux,left?3:2);
         current[KEYS.length]=left?h.y:-h.y;
         current[KEYS.length+1]=left?-h.x:h.x;
+        if (h.mouse) {
+            current[6] = current[7] = current[10] = 0;
+            current[KEYS.length] = current[KEYS.length+1] = 0;
+        }
     }
     String update(int mode,Half l,Half r,Grip grip){
         Arrays.fill(current,0);
@@ -85,6 +98,9 @@ final class Buttons {
                 current[9]=bit(grip.menu,mode==1?0:1);
             }
         }
+        return changes();
+    }
+    String changes(){
         if(Arrays.equals(current,last)) return "";
         StringBuilder changes=new StringBuilder();
         for(int i=0;i<current.length;i++){
