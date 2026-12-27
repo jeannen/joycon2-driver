@@ -7,6 +7,7 @@ import android.view.InputDevice;
 
 final class Pad implements AutoCloseable {
     static final String PREFIX="Joy-Con 2 ";
+    static final String PAIR=PREFIX+"Pair";
     static final String EXTRAS=PREFIX+"Extras";
     static final String MOUSE=PREFIX+"Mouse";
     static final String MOTION=PREFIX+"Motion";
@@ -78,7 +79,7 @@ final class Pad implements AutoCloseable {
     final PrintWriter output;
 
     Pad(int mode) throws IOException {
-        this(mode, mode==0?EXTRAS:PREFIX+(mode==4?"Pair":"P"+mode));
+        this(mode, mode==0?EXTRAS:mode==4?PAIR:PREFIX+"P"+mode);
     }
 
     static Pad builtIn() throws IOException {

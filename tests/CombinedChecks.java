@@ -7,6 +7,11 @@ final class CombinedChecks {
         String app="dev.nxnative.android.peanuts", home="com.iisulauncher";
         MotionWindow ready=MotionWindow.OTHER.changed(0,home,"Main","another.launcher");
         assert ready==MotionWindow.READY;
+        assert MotionWindow.OTHER.onPairConnected(home, "another.launcher")==ready;
+        assert MotionWindow.OTHER.onPairConnected("custom.home", "custom.home")==ready;
+        assert MotionWindow.OTHER.onPairConnected("dev.eden.eden_emulator", home)==MotionWindow.OTHER;
+        assert MotionWindow.OTHER.onPairConnected(app, home)==MotionWindow.OTHER;
+        assert MotionWindow.GAME.onPairConnected(home, home)==MotionWindow.GAME;
         assert ready.changed(0,app,"dev.nxnative.android.MainActivity",home)==ready;
         MotionWindow game=ready.changed(0,app,"dev.peanuts.app.GameActivity",home);
         assert game==MotionWindow.GAME;

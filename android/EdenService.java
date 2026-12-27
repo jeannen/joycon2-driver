@@ -83,7 +83,25 @@ public final class EdenService extends AccessibilityService implements InputMana
     @Override public void onInputDeviceChanged(int id) { changed(); }
     @Override public void onInputDeviceAdded(int id) {
         if (!alone()) stop();
+        InputDevice device = input.getInputDevice(id);
+        if (device != null && Pad.PAIR.equals(device.getName()) && motionWindow == MotionWindow.OTHER
+                && getSharedPreferences("pad", 0).getBoolean("peanutsMotion", false)) {
+            checkHomeOnConnection();
+        }
         changed();
+    }
+
+    // Home can already have focus when the service starts after a reboot.
+    private void checkHomeOnConnection() {
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (!window.isFocused() || window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+            AccessibilityNodeInfo root = window.getRoot();
+            if (root != null && root.getPackageName() != null) {
+                motionWindow = motionWindow.onPairConnected(root.getPackageName().toString(), launcher);
+                if (motionWindow == MotionWindow.READY) Log.i("JoyConDriver", "Home detected on connection");
+            }
+            return;
+        }
     }
 
     private boolean playing() {
