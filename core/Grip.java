@@ -28,6 +28,13 @@ final class Grip {
         return layout == BOTH && side != playerOne ? 2 : 1;
     }
 
+    int registeredPads(int layout, int physical) {
+        if (physical == 0 || physical == PAIR) return physical;
+        if (layout != BOTH) return 1;
+        // Eden numbers controllers in registration order. Keep a neutral P1 if P2 arrives first.
+        return physical == (1 << playerOne) ? 1 : BOTH;
+    }
+
     int source(int layout, int pad) {
         if (pad == PAIR) return PAIR;
         if (layout != BOTH) return layout;

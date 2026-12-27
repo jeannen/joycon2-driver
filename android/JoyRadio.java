@@ -12,6 +12,10 @@ import java.util.concurrent.*;
 final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
     final PlayerLight light = new PlayerLight();
     final GripButtons gripButtons = new GripButtons();
+    private final Rumble rumble = new Rumble();
+    private final Motion motion = new Motion();
+    final IdleReports idle = new IdleReports();
+    private BluetoothGattCharacteristic motor;
     static final UUID CCCD=UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     static long now(){return SystemClock.elapsedRealtime();}
     static void log(String msg){android.util.Log.i("JoyConDriver",msg);}
@@ -70,7 +74,7 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
                 lastReport = time;
                 previousButtons = buttons;
             }
-            if (value.length >= 63) input.offer(value);
+            if (value.length >= 63 && idle.deliver(value,index == 0,lastReport)) input.offer(value);
         }
         if (!closed && RESPONSE.equals(c.getUuid())) {
             if (pairing && value.length > 0 && value[0] == 21) {
@@ -78,6 +82,7 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
                 return;
             }
             if (gripButtons.confirm(value)) log("Grip buttons enabled on side " + index);
+            if (motion.confirm(value)) log("Motion reports " + (value[3]==4 ? "on" : "off") + " on side " + index);
             int slot = light.confirm(value);
             if (slot > 0) log("Light confirmed on side " + index + " for slot " + slot);
         }
@@ -96,6 +101,10 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         if(service==null) throw new IOException("No Joy-Con service");
         BluetoothGattCharacteristic in=service.getCharacteristic(INPUT);
         output=service.getCharacteristic(OUTPUT);
+        try {
+            motor = find(UUID.fromString(index == 0 ? "289326cb-a471-485d-a8f4-240c14f18241"
+                                                    : "fa19b0fb-cd1f-46a7-84a1-bbb09e00c149"));
+        } catch (IOException e) { log("No vibration channel on side " + index); }
         if (output == null || !subscribe(in)) throw new IOException("Missing gamepad service");
         BluetoothGattCharacteristic response = service.getCharacteristic(RESPONSE);
         try {
@@ -105,9 +114,14 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
             log("Light confirmation unavailable on side " + index + " " + e.getMessage());
         }
         gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
-        write(new byte[]{12,-111,1,2,0,4,0,0,-1,0,0,0});
+        write(Motion.select(2,Motion.FEATURES));
         Thread.sleep(500);
-        write(new byte[]{12,-111,1,4,0,4,0,0,-1,0,0,0});
+        write(Motion.select(4,Motion.FEATURES));
+        if (motor != null) {
+            Thread.sleep(45);
+            try { write(new byte[]{1,-111,1,1,0,0,0,0}); }
+            catch (IOException ignored) { log("Vibration setup busy on side " + index); }
+        }
     }
     synchronized void write(byte[] command) throws IOException {
         if(closed || pairing || gatt.writeCharacteristic(output,command,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)!=0)
@@ -195,6 +209,31 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
             log("Light requested on side " + index + " mask " + command[8]);
         } catch (IOException e) {
             log("Light write busy on side " + index);
+        }
+    }
+    void updateMotion(boolean needed, long time) {
+        if (pairing || closed) return;
+        byte[] command = motion.next(needed,time);
+        if (command == null) return;
+        try { write(command); }
+        catch (IOException ignored) { /* Retry after the pending light or grip write. */ }
+    }
+    private boolean confirmedWrite;
+    synchronized void vibrate(boolean on, long time) {
+        if (motor == null || closed || pairing) return;
+        byte[] packet = rumble.request(on, time);
+        if (packet == null) return;
+        try {
+            if (gatt.writeCharacteristic(motor,packet,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0) {
+                rumble.sent(on,time);
+                if (!confirmedWrite && on) {
+                    confirmedWrite = true;
+                    log("First vibration write accepted on side " + index);
+                }
+            }
+        } catch (RuntimeException e) {
+            motor = null;
+            log("Vibration unavailable on side " + index);
         }
     }
     byte[] report() throws Exception {

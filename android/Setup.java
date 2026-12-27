@@ -17,7 +17,8 @@ public final class Setup extends Activity {
     private static final int AQUA=0xff55f5dd, LINE=0xff707070;
     private static final int MATCH=-1, WRAP=-2;
     private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
-    private enum Page { MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, STOP }
+    private enum Page { MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, MOTION, MOUSE }
+    private TextView gyro;
     private Page page = Page.MENU;
     private final ArrayList<View> options = new ArrayList<>();
     private int selected;
@@ -31,7 +32,7 @@ public final class Setup extends Activity {
     private ControllerView picture;
     private LinearLayout list;
     private ScrollView scroll;
-    private TextView title, status, caption, hint, select, back, power, cValue, key, stick;
+    private TextView title, status, caption, hint, select, back, power, cValue, key, stick, motionValue;
     private String lastHeading;
     private boolean gameC() { return prefs.getBoolean("gameC", false); }
 
@@ -169,8 +170,56 @@ public final class Setup extends Activity {
                     else start();
                 });
                 cValue = row("C button","",() -> open(Page.C_BUTTON));
+                row("Motion and vibration",null,() -> open(Page.MOTION));
+                row("Mouse",null,() -> open(Page.MOUSE));
+                if (EdenService.supported()) row("Player 1 in Eden",null,() -> open(Page.EDEN));
                 if (getPackageName().endsWith(".debug"))
                     row("Test reconnect",null,() -> ReconnectSetup.show(this));
+                break;
+            case MOTION:
+                title.setText("Motion and vibration");
+                if (EdenService.supported()) {
+                    boolean enabled=prefs.getBoolean("peanutsMotion",false);
+                    motionValue=row("Motion in Peanuts","",()->{
+                        if(!enabled && !rikka.shizuku.Shizuku.pingBinder()){
+                            android.widget.Toast.makeText(this,"Start Shizuku first.",android.widget.Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        prefs.edit().putBoolean("peanutsMotion",!enabled).apply();
+                        if(!enabled && !MotionService.allowed()) rikka.shizuku.Shizuku.requestPermission(81);
+                        open(Page.MOTION);
+                    });
+                    detail("Motion","Enable the driver in Accessibility and start Shizuku. Connect both Joy-Cons before opening the game. Press L + R in Peanuts. The PlayStation icon is normal.");
+                } else detail("Motion","Compatible games can use the right Joy-Con when you play with both as one controller.");
+                boolean vibration = prefs.getBoolean("rumble",true);
+                row("Game vibration",vibration ? "On" : "Off",() -> {
+                    prefs.edit().putBoolean("rumble",!vibration).apply();
+                    open(Page.MOTION);
+                });
+                row("Test vibration","",() -> {
+                    Session s = Bridge.current.get();
+                    if (s == null || (s.connected.get(0) == null && s.connected.get(1) == null))
+                        Toast.makeText(this,"Connect a Joy-Con first.",Toast.LENGTH_SHORT).show();
+                    else s.testUntil = JoyRadio.now()+250;
+                });
+                break;
+            case MOUSE:
+                title.setText("Mouse");
+                boolean automatic = prefs.getBoolean("autoMouse",true);
+                row("Automatic mouse",automatic ? "On" : "Off",() -> {
+                    prefs.edit().putBoolean("autoMouse",!automatic).apply();
+                    open(Page.MOUSE);
+                });
+                detail("","Slide either Joy-Con on a table with SL and SR facing down. Lift it to use the game controls again.");
+                detail("Click","L or R for left click. ZL or ZR for right click.");
+                detail("Scroll","Move the stick up or down. Press it for middle click.");
+                break;
+            case EDEN:
+                title.setText("Player 1 in Eden");
+                detail("","Use the Thor when both Joy-Cons disconnect. In Eden, set Player 1 to Joy-Con 2 P1 first.");
+                detail("After a restart","The driver may briefly switch controller modes. Other apps could then read or simulate gamepad presses until you restart.");
+                detail("","In Accessibility, turn Joy-Con 2 Driver · Peanuts and Eden on or off.");
+                row("Open Accessibility", null, () -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
                 break;
             case HELP:
                 title.setText("Help");
@@ -219,6 +268,7 @@ public final class Setup extends Activity {
                 Bridge.shortcut = null;
                 key = detail("Buttons","Press a button");
                 stick = detail("Sticks","Move a stick");
+                gyro = detail("Right Joy-Con","Move the Joy-Con to test the gyro.");
                 key.setTextColor(AQUA);
                 stick.setTextColor(AQUA);
                 detail("","Joy-Con shortcuts are off here. Hold B for 3 seconds to go back.");
@@ -299,6 +349,9 @@ public final class Setup extends Activity {
                 else finish();
                 break;
             case C_BUTTON:
+            case MOTION:
+            case MOUSE:
+            case EDEN:
             case STOP:
                 open(Page.SETTINGS);
                 break;
@@ -342,6 +395,10 @@ public final class Setup extends Activity {
             power.setText(Bridge.running ? "On" : "Off");
             cValue.setText(gameC() ? "In games" : "One or two players");
         }
+        if (page == Page.MOTION && motionValue!=null)
+            motionValue.setText(!prefs.getBoolean("peanutsMotion",false) ? "Off" : MotionService.allowed() ? "On" : "Waiting");
+        if (page == Page.TEST)
+            gyro.setText((sides & 2) == 0 ? "Disconnected" : "Gyro   " + session.motionSpeed + "°/s");
         if (page == Page.TEST && Bridge.shortcut != null) {
             key.setText(Bridge.shortcut);
             Bridge.shortcut = null;
@@ -501,7 +558,7 @@ public final class Setup extends Activity {
             return true;
         }
         String source = name.substring(Pad.PREFIX.length());
-        if (source.equals("Pair")) {
+        if (source.equals("Pair") || CombinedPad.NAME.equals(name)) {
             int hat = hatX + 3*hatY;
             if (hat != lastHat) {
                 String arrow = hatY < 0 ? "↑" : hatY > 0 ? "↓" : hatX < 0 ? "←" : "→";

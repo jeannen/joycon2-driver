@@ -49,11 +49,42 @@ Attach both connected halves to the charging grip to join them. If you select **
 
 HOME opens the Android home screen. Capture goes back. When playing as one gamepad, hold Capture and tap + for a screenshot. GL and GR send Button 1 and Button 2 on a separate input device. Some games may ignore them.
 
-Select the layout before you open your game. Some emulators require you to assign **Joy-Con 2 Pair** or **Joy-Con 2 P1** and **Joy-Con 2 P2** in controller settings. This version does not provide motion controls or rumble.
+Select the layout before you open your game. Some emulators require you to assign **Joy-Con 2 Pair** or **Joy-Con 2 P1** and **Joy-Con 2 P2** in controller settings.
+
+## Motion and vibration
+
+Use the Joy-Cons as one controller. Apps that support a separate motion source can read **Joy-Con 2 Motion** for the right Joy-Con’s gyroscope and accelerometer. The app decides when to use motion. Moving the controller never pushes the right stick.
+
+Check the gyro under **Test buttons and sticks**. Motion reporting stops when you leave the test and no app requests it.
+
+**Test vibration** sends a short pulse to each connected Joy-Con. Game vibration also requires Android to show the gamepad as a device with vibration support. On the Thor, use both halves as one controller. In two-player mode, the Thor can remove vibration support from Player 1.
+
+### Aim with the Joy-Cons in Peanuts
+
+This option is for the AYN Thor on firmware 377. We tested it with Peanuts Native 0.2.3. The standard gamepad works without Shizuku or Accessibility.
+
+1. Install [Shizuku](https://github.com/RikkaApps/Shizuku/releases). Follow its [wireless debugging guide](https://shizuku.rikka.app/guide/setup/) to pair it with Android and start it. Use a Wi-Fi network you trust.
+2. In Android **Accessibility**, enable **Joy-Con 2 Driver · Peanuts and Eden**. This service checks which screen is open. It also enables the Eden behavior below.
+3. In Joy-Con 2 Driver, open **Settings → Motion and vibration → Motion in Peanuts**. Grant Shizuku access only if you trust this build. It lets the driver run Android debugging tools, including tools that can simulate input. Revoke access in Shizuku under **Authorized applications**.
+4. Connect both Joy-Cons as one controller on the home screen. Wait a few seconds after the lights settle, then start the game. Press **L + R** on the Joy-Cons at the Players screen. Check that Player 1 says **Joy-Con 2**. The PlayStation icon is expected. The driver uses that controller format to send both sticks and motion together.
+
+Move the right Joy-Con to aim. The game decides when to use motion. If the game only responds to tilting the Thor, close the game and start it again with both Joy-Cons already connected.
+
+After a restart, check whether Shizuku is running. [Shizuku 13.6](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0) supports automatic startup on Android 13 or later on trusted Wi-Fi. Its **Start on boot (root)** switch also controls wireless startup. This requires wireless pairing and permission to change secure settings. Shizuku can turn debugging back on and keep previously authorized computers trusted. If it does not start, open Shizuku and tap **Start** under wireless debugging.
+
+### Switch back to the Thor in Eden
+
+On firmware 377, set Player 1 in Eden to **Joy-Con 2 P1**. In the driver, open **Settings → Player 1 in Eden → Open Accessibility** and enable **Joy-Con 2 Driver · Peanuts and Eden**. With both Joy-Cons disconnected, the driver can route the Thor controls to Player 1.
+
+Accessibility lets the driver read on-screen controls and use Quick Settings. After a restart it may cycle Controller style back to Standard. Other apps could then read or simulate gamepad input until the next restart. Turn the Accessibility service off to disable both this feature and Peanuts motion.
+
+## Mouse
+
+Rest either Joy-Con on a table with SL and SR facing down. Slide it to move the Android pointer. L or R clicks, ZL or ZR right-clicks, and the stick scrolls. Press the stick for a middle click. Lift the controller to use the same buttons in a game again. Android uses one pointer at a time. You can turn off automatic mouse control in **Settings → Mouse**.
 
 ## Build
 
-Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation.
+Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. Install `curl`, `zip`, `unzip` and `shasum`. The first build downloads the Shizuku libraries from Maven Central and checks their SHA-256 hashes against [shizuku.sha256](shizuku.sha256). See the [third-party notices](assets/NOTICE.txt).
 
 ```sh
 bash check.sh
