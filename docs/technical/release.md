@@ -6,7 +6,7 @@ The earlier prototype ran on an AYN Thor with Android 13 and firmware 377. Both 
 
 In a temporary administrator test the Thor used its factory address for new Bluetooth LE connections during short intervals. The right controller delivered input after 4.028 seconds with one retry. The left took 1.933 seconds. The change could affect other connections during each interval. The test ended and the original settings were restored. The preview excludes that workaround.
 
-[JoyRadio.java:76](../../android/JoyRadio.java#L76) uses `device.connectGatt(ctx,false,this,BluetoothDevice.TRANSPORT_LE)`. The [Android 13 API](https://developer.android.com/reference/android/bluetooth/BluetoothDevice#connectGatt(android.content.Context,%20boolean,%20android.bluetooth.BluetoothGattCallback,%20int)) has no argument to choose the Thor's own Bluetooth address for that connection. A supported way to make this choice for each saved controller could resolve the mismatch.
+[JoyRadio.java:90](../../android/JoyRadio.java#L90) uses `device.connectGatt(ctx,false,this,BluetoothDevice.TRANSPORT_LE)`. The [Android 13 API](https://developer.android.com/reference/android/bluetooth/BluetoothDevice#connectGatt(android.content.Context,%20boolean,%20android.bluetooth.BluetoothGattCallback,%20int)) has no argument to choose the Thor's own Bluetooth address for that connection. A supported way to make this choice for each saved controller could resolve the mismatch.
 
 ## What the follow-up tests showed
 
@@ -14,7 +14,11 @@ After a restart on firmware 377, a temporary administrator helper allowed the ri
 
 We also tested Android's [automatic connection](https://developer.android.com/develop/connectivity/bluetooth/ble/background) without the helper. Android registered the connection request before the right controller woke. We saw its wake signal twice but received no input. Holding SYNC produced input on the same request. Starting the request earlier did not solve the problem.
 
-Both controllers already remembered the Thor before these tests. A new installation also needs an explicit step that saves the Thor on each controller. [Pairing.java](../../core/Pairing.java) implements the [controller exchange](https://github.com/JoeGeC/joycon2android/blob/main/docs/protocol.md#console-pairing-handshake) with a simulated controller in [PairingChecks.java](../../tests/PairingChecks.java). It has no live setup action yet. Keep it disconnected from automatic discovery. Saving a host can replace the owner's existing console pairing.
+## Android setup test
+
+The debug build on firmware 377 connected to the right Joy-Con with SYNC after one retry. We chose **Change console** and confirmed the same Thor address the controller already knew. The Joy-Con acknowledged the [pairing exchange](https://github.com/JoeGeC/joycon2android/blob/main/docs/protocol.md#console-pairing-handshake). After **Test** disconnected it, pressing A sent a wake signal for the correct Thor. Android reported status 62 about 207 ms later. The driver showed **No input received**. The test used normal Bluetooth with no administrator access.
+
+This checks the right controller with an existing pairing. First setup on an unused controller and the left controller still need hardware tests. The [simulated controller](../../tests/PairingChecks.java) checks the common exchange and failure cases. Automatic discovery must never replace a saved console.
 
 ## Before publication
 
