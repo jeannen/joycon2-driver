@@ -37,7 +37,7 @@ You can test HOME, Capture and button combinations without leaving the tester, t
 
 ## One or two players
 
-With both Joy-Cons connected and out of the grip, **hold C for three seconds** to switch between one and two players. Release C when the lights change. Hold it again to switch back.
+With both Joy-Cons connected and out of the grip, **hold C for three seconds** to switch between one and two players. Both Joy-Cons buzz once when the mode changes if **Game vibration** is on. Release C when the lights change. Hold it again to switch back.
 
 | Mode | Left Joy-Con | Right Joy-Con |
 | --- | --- | --- |
