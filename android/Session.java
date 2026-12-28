@@ -1,4 +1,5 @@
 // This file contains Joy-Con discovery, input routing and player assignment.
+// This file contains the Bluetooth session that routes each Joy-Con to its player.
 package dev.joycon2.driver;
 
 import android.bluetooth.BluetoothManager;
@@ -50,7 +51,9 @@ final class Session implements AutoCloseable {
     final android.content.SharedPreferences prefs;
     int selected,outputs;
     volatile int active;
+    volatile boolean physicalInput;
     Grip grip;
+    private final JoinOrder join = new JoinOrder();
     static int sidewaysPlayerOne(android.content.SharedPreferences prefs) {
         return prefs.getInt("sidewaysPlayerOne", Grip.DEFAULT_PLAYER_ONE);
     }
@@ -108,6 +111,11 @@ final class Session implements AutoCloseable {
             }finally{link.close();ended=true;signal();}
         }
     }
+    private boolean suggestButtons(int side) {
+        return buttonReconnect() && (reconnect[side].verified() ||
+            (OfflineSetup.hasPeers() && !prefs.getBoolean("offerPairAfterSetup",false)));
+    }
+
     void show(){
         for (int i=0; i<2; i++) {
             if (reconnect[i].result() == Reconnect.Result.WAITING) {
@@ -117,17 +125,19 @@ final class Session implements AutoCloseable {
         }
         int ready=(halves[0].ready?1:0)|(halves[1].ready?2:0);
         if (ready == 0) {
-            if (buttonReconnect() && reconnect[0].verified() && reconnect[1].verified())
+            if (suggestButtons(0) && suggestButtons(1))
                 Bridge.status("Connect your Joy-Cons","Press a button on each Joy-Con. If it stays off, hold SYNC.");
             else Bridge.status("Connect your Joy-Cons","Hold SYNC on each Joy-Con until the lights flash. SYNC is between SL and SR.");
         } else if (ready != 3) {
             String other = ready == 1 ? "right" : "left";
-            boolean buttons = buttonReconnect() && reconnect[ready == 1 ? 1 : 0].verified();
+            boolean buttons = suggestButtons(ready == 1 ? 1 : 0);
             String hint = (buttons ? "Press a button on the " : "Hold SYNC on the ") + other + " Joy-Con";
             hint += active == 0 ? " or press SL and SR together to play sideways." : " to use both Joy-Cons.";
             Bridge.status(ready == 1 ? "Left Joy-Con connected" : "Right Joy-Con connected",hint);
         } else if (startup.preparing()) {
             Bridge.status("Preparing motion","Wait for the player lights to settle.");
+        } else if (grip.edenNative) {
+            Bridge.status("Eden", "Choose your controllers on the Nintendo screen.");
         } else if (active == Grip.BOTH) {
             Bridge.status("Two players","");
         } else if (active == Grip.PAIR) {
@@ -139,6 +149,19 @@ final class Session implements AutoCloseable {
         }
     }
     private void updateMouse(int index, byte[] frame, long time) {
+        if (grip.edenNative || (EdenService.motionWindow == MotionWindow.EDEN && grip.muted())) {
+            // Eden can still receive an event for a mouse that Android has just removed.
+            // Release any held clicks and leave the device registered until we exit.
+            for (int i = 0; i < 2; i++) {
+                String release = pointers[i].release();
+                halves[i].mouse = false;
+                if (mouse != null && !release.isEmpty()) {
+                    try { mouse.send(release); } catch (java.io.IOException e) { closeMouse(); }
+                }
+            }
+            mouseOwner = -1;
+            return;
+        }
         if (Setup.testing || grip.muted() || !prefs.getBoolean("autoMouse",true)) {
             closeMouse();
             return;
@@ -208,16 +231,39 @@ final class Session implements AutoCloseable {
             show();
         }
         grip.sidewaysShoulders = prefs.getBoolean("sidewaysShoulders", false);
+        MotionWindow window = EdenService.motionWindow;
+        int players = EdenService.players;
+        boolean nativeMode = window == MotionWindow.EDEN && prefs.getBoolean("edenNative", false)
+            && (grip.edenNative || players != EdenPlayers.UNAVAILABLE) && !Setup.testing;
+        boolean inGame = window == MotionWindow.GAME && !Setup.testing;
+        if ((grip.edenNative && !nativeMode) || (join.active() && !inGame))
+            selected = prefs.getInt("layout", Grip.PAIR);
+        grip.edenNative = nativeMode;
+        grip.edenPlayers = players;
         grip.playerOne = sidewaysPlayerOne(prefs);
         long time = now();
         int choice = grip.update(l, r, selected, time, Setup.testing);
+        if (grip.edenRequest != 0) EdenService.requestGrip(grip.edenRequest, players);
+        int gesture = join.press(l, r, inGame && !grip.muted());
+        if (gesture != 0) {
+            int assignment = join.choose(gesture, EdenService.picker());
+            if (assignment != 0) {
+                choice = assignment;
+                log("Controller screen: layout " + choice + " first side " + join.first);
+            }
+        }
+        if (choice == Grip.BOTH && join.first >= 0) grip.playerOne = join.first;
         if (choice == Grip.PAIR && selected != choice && l.inGrip(time) && r.inGrip(time))
             log("Charging grip detected on both sides");
         if (choice != selected) {
             selected = choice;
-            prefs.edit().putInt("layout", choice).apply();
+            if (!nativeMode && !join.active()) prefs.edit().putInt("layout", choice).apply();
         }
         int ready=(l.ready?1:0)|(r.ready?2:0);
+        if (physicalInput != (ready != 0)) {
+            physicalInput = ready != 0;
+            EdenService.driverChanged();
+        }
         updateMouse(index,frame,time);
         if (frame != null && Setup.testing) {
             int speed = 0;
@@ -235,9 +281,8 @@ final class Session implements AutoCloseable {
             pads[0] = null;
         }
         int physical=selected==4?(ready==3?4:0):selected&ready;
-        int desired = grip.registeredPads(selected, physical);
+        int desired = window.gamepads(grip.registeredPads(selected, physical));
         boolean wantsMotion = desired != 0 && prefs.getBoolean("peanutsMotion",false);
-        MotionWindow window=EdenService.motionWindow;
         if (wantsMotion && !motionEnabled) window = EdenService.beforePair();
         if(time>=checkMotion || wantsMotion!=motionEnabled){
             checkMotion=time+400;
@@ -268,6 +313,7 @@ final class Session implements AutoCloseable {
         int playing=startup.registration(physical);
         if (active != playing || wasPreparing!=startup.preparing()) {
             active=playing;
+            if (window == MotionWindow.EDEN) EdenService.driverChanged();
             show();
         }
         int requested = streamMotion(index,frame,time) ? 2 : 0;
@@ -276,7 +322,7 @@ final class Session implements AutoCloseable {
             if (pad == null) continue;
             int source = grip.source(selected, mode);
             int side = grip.motionSide(selected,mode);
-            boolean enabled = source != 0 && window == MotionWindow.GAME && pad.motion && halves[side].ready;
+            boolean enabled = source != 0 && (window == MotionWindow.GAME || nativeMode) && pad.motion && halves[side].ready;
             if (enabled) requested |= 1 << side;
             byte[] sample = enabled && index==side && frame!=null && word(frame,42)+word(frame,44)!=0 ? frame : null;
             pad.send(source,l,r,grip,sample,enabled,time);
@@ -284,7 +330,8 @@ final class Session implements AutoCloseable {
         for (Reader reader : readers) {
             if (reader == null || reader.ended || !halves[reader.index].ready) continue;
             boolean waiting = selected == Grip.PAIR && active == 0;
-            int slot = waiting ? 0 : grip.player(selected, reader.index);
+            int slot = nativeMode ? EdenPlayers.slot(players, reader.index) : grip.player(selected, reader.index);
+            if (waiting || (nativeMode && (!l.ready || !r.ready))) slot = 0;
             reader.link.updateLight(slot, time);
             reader.link.updateGrip(halves[reader.index].inGrip(time), time);
             boolean streaming = (requested & (1 << reader.index)) != 0;

@@ -11,6 +11,12 @@ if [[ ! -f "$api" || ! -x "$bt/d8" ]]; then
     exit 1
 fi
 bash check.sh
+bash patches/qualcomm/hci/build.sh
+module=android.hardware.bluetooth@1.1-impl-joycon2.so
+[[ "$(shasum -a 256 "build/hci/$module" | cut -c1-64)" == 7eab3221ab4d16f48935aa40a5ff55a3135e36573ee9fb0d1e18906e7cb52385 ]] || {
+    echo "Unverified Thor Bluetooth build. Check the compiler, headers and device libraries." >&2
+    exit 1
+}
 ndk=${ANDROID_NDK_HOME:-"$sdk/ndk/28.2.13676358"}
 case "$(uname -s)" in
     Darwin) host=darwin-x86_64 ;;
@@ -18,7 +24,7 @@ case "$(uname -s)" in
     *) echo 'Use the Android NDK on Linux or macOS.' >&2; exit 1 ;;
 esac
 clang="$ndk/toolchains/llvm/prebuilt/$host/bin/clang"
-if [[ ! -x "$clang" ]]; then
+if [[ ! -x "$clang" && -z "${J2_VERIFIED_EFFECTS_APK:-}" ]]; then
     echo "Set ANDROID_NDK_HOME to an Android NDK installation (tested with r28c)." >&2
     exit 1
 fi
@@ -48,17 +54,28 @@ esac
 javac -proc:none --release 11 -cp "$api" -d "$out/classes" core/*.java android/*.java
 "$bt/d8" --min-api 33 --lib "$api" --output "$out/dex" "$out"/classes/dev/joycon2/driver/*.class
 "$bt/aapt2" compile --dir android/res -o "$out/resources.zip"
+cp -R assets "$out/assets"
+cp "build/hci/$module" "$out/assets/"
 "$bt/aapt2" link -o "$out/base.apk" -I "$api" --manifest android/AndroidManifest.xml \
-    --rename-manifest-package "$package" -A assets "$out/resources.zip"
+    --rename-manifest-package "$package" -A "$out/assets" "$out/resources.zip"
 build_effects() {
     mkdir -p "$out/dex/lib/$1"
     "$clang" --target="$2" -shared -fPIC -O2 -Wall -Wextra -Werror -Wl,-z,defs \
         -o "$out/dex/lib/$1/libjoycon_effects.so" android/EffectPad.c
 }
-build_effects arm64-v8a aarch64-linux-android33
-build_effects armeabi-v7a armv7a-linux-androideabi33
-build_effects x86_64 x86_64-linux-android33
-build_effects x86 i686-linux-android33
+if [[ -n "${J2_VERIFIED_EFFECTS_APK:-}" ]]; then
+    # The four unchanged vibration libraries can also come from the signed 0.1.10 release.
+    [[ "$(shasum -a 256 "$J2_VERIFIED_EFFECTS_APK" | cut -c1-64)" == bacbd53bcee386a82225a1859ce096627c73f8b72ae8780560019b424e8f9329 ]]
+    [[ "$(shasum -a 256 android/EffectPad.c | cut -c1-64)" == 98a702ac5d4c892d2bd4d4d86dc1591a2ac25d290296df4315056cc10e8964f0 ]]
+    for arch in arm64-v8a armeabi-v7a x86_64 x86; do
+        unzip -q "$J2_VERIFIED_EFFECTS_APK" "lib/$arch/libjoycon_effects.so" -d "$out/dex"
+    done
+else
+    build_effects arm64-v8a aarch64-linux-android33
+    build_effects armeabi-v7a armv7a-linux-androideabi33
+    build_effects x86_64 x86_64-linux-android33
+    build_effects x86 i686-linux-android33
+fi
 (cd "$out/dex" && zip -q ../base.apk classes.dex lib/*/*.so)
 "$bt/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"
 "$bt/apksigner" sign --v4-signing-enabled false --ks "$store" --ks-key-alias "$alias" \

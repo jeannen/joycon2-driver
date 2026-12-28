@@ -1,3 +1,4 @@
+// This file contains tests for button reconnect and one-time pairing.
 package dev.joycon2.driver;
 
 import java.util.Arrays;
@@ -5,6 +6,61 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class ReconnectChecks {
+    // =============================================================================
+    //                            PAIRING CONFIRMATION
+    // =============================================================================
+
+    private static void pairBoth() throws Exception {
+        String host = "20:01:02:03:04:AB";
+        String left = "10:11:12:13:14:15";
+        String right = "30:31:32:33:34:35";
+        String[] active = {left, right};
+        int[] writes = {0, 0};
+        Reconnect.PairRequest pair = new Reconnect.PairRequest(host, left, right);
+        assert pair.matches(left, right);
+        assert !pair.matches(right, left);
+        assert !pair.matches(left, null);
+        assert !new Reconnect.PairRequest(host, left, left).matches(left, left);
+        assert !new Reconnect.PairRequest(host, left, host).matches(left, host);
+        assert !new Reconnect.PairRequest("02:00:00:00:00:00", left, right).matches(left, right);
+        Reconnect.Save save = index -> {
+            writes[index]++;
+            if (index == 1 && writes[index] == 1) throw new java.io.IOException();
+        };
+        assert !pair.apply(i -> active[i], save);
+        pair.skip();
+        pair.confirm();
+        assert !pair.apply(i -> active[i], save);
+        assert writes[0] == 0 && writes[1] == 0;
+
+        pair = new Reconnect.PairRequest(host, left, right);
+        pair.confirm();
+        active[1] = null;
+        assert !pair.apply(i -> active[i], save);
+        assert writes[0] == 0 && writes[1] == 0;
+        active[1] = right;
+        assert !pair.apply(i -> active[i], index -> {
+            writes[index]++;
+            active[1] = left; // Controller changed after the first write.
+        });
+        assert writes[0] == 1 && writes[1] == 0 && pair.leftSaved();
+        active[1] = right;
+        try {
+            pair.apply(i -> active[i], save);
+            throw new AssertionError();
+        } catch (java.io.IOException expected) {
+            assert writes[0] == 1 && writes[1] == 1;
+        }
+        assert pair.apply(i -> active[i], save);
+        assert pair.apply(i -> active[i], save);
+        assert writes[0] == 1 && writes[1] == 2;
+        System.out.println("OK: skip, changed controller, partial pairing and retry only the unconfirmed side");
+    }
+
+    // =============================================================================
+    //                             BUTTON RECONNECT
+    // =============================================================================
+
     private static void retries() {
         Wake left = new Wake(), right = new Wake();
         assert left.accept(false, true, 1000);
@@ -67,6 +123,7 @@ public final class ReconnectChecks {
     }
 
     public static void main(String[] args) throws Exception {
+        pairBoth();
         retries();
         simultaneous(false);
         simultaneous(true);

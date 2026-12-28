@@ -1,3 +1,4 @@
+// This file contains tests for gamepad input and motion during game and controller changes.
 package dev.joycon2.driver;
 
 import java.util.Arrays;
@@ -14,14 +15,28 @@ final class CombinedChecks {
         String eden = "dev.eden.eden_emulator";
         String banana = "dev.bananative.app";
         assert MotionWindow.OTHER.onPairConnected(eden, home)==MotionWindow.EDEN;
+        assert MotionWindow.OTHER.onPairConnected(eden+".relWithDebInfo", home)==MotionWindow.EDEN;
+        assert MotionWindow.OTHER.onPairConnected(eden+".other", home)==MotionWindow.OTHER;
         assert MotionWindow.OTHER.onPairConnected(app, home)==ready;
         assert MotionWindow.OTHER.onPairConnected(banana, home)==ready;
         assert MotionWindow.GAME.onPairConnected(home, home)==MotionWindow.GAME;
         assert ready.changed(0,app,"dev.nxnative.android.MainActivity",home)==ready;
         MotionWindow game=ready.changed(0,app,"dev.peanuts.app.GameActivity",home);
         assert game==MotionWindow.GAME;
+        assert ready.changed(0,"dev.nxnative.android","dev.peanuts.app.GameActivity",home)==game;
+        assert ready.changed(0,"dev.nxnative.android.worldtest","dev.nxnative.android.GameActivity",home)==game;
+        assert !MotionWindow.isPeanuts("dev.nxnative.android.worldtest");
+        assert !MotionWindow.isPeanuts("dev.nxnative.android.other");
+        assert MotionWindow.isBanana(banana) && MotionWindow.isBanana("dev.nxnative.android.worldtest");
+        assert !MotionWindow.isBanana(app) && !MotionWindow.isBanana("dev.nxnative.android");
+        assert !MotionWindow.isBanana("dev.nxnative.android.other") && !MotionWindow.isBanana(banana+".other");
         assert game.changed(1,home,"SecondaryHomeActivity",home)==game;
         assert game.changed(0,"com.android.systemui","Volume",home)==game;
+        assert game.changed(0,"com.android.launcher3","com.android.quickstep.RecentsActivity",home)==game;
+        assert game.changed(0,"com.odin.dualscreen.assistant","android.widget.FrameLayout",home)==game;
+        assert game.changed(4,"com.odin.dualscreen.assistant","Panel",home)==game;
+        assert game.changed(0,"com.retroarch.aarch64","RetroActivityFuture",home)==MotionWindow.OTHER;
+        assert game.changed(0,"com.android.launcher3","Launcher",home)==MotionWindow.OTHER;
         assert game.changed(0,home,"Home",home)==ready;
         assert game.changed(0,app,"dev.nxnative.android.MainActivity",home)==ready;
         assert ready.changed(0,eden,"Eden",home)==MotionWindow.EDEN;
@@ -29,6 +44,7 @@ final class CombinedChecks {
         assert game.changed(0,banana,"dev.nxnative.android.MainActivity",home)==ready;
         assert ready.changed(0,"other.app","dev.nxnative.android.GameActivity",home)==MotionWindow.OTHER;
         checkSwitching();
+        checkDisconnects();
         System.out.println("OK: direct game launch, library, second display, Home, Peanuts, Banana and Eden");
         int[] v=new int[Buttons.KEYS.length+Buttons.AXES.length];
         int base=Buttons.KEYS.length;
@@ -62,24 +78,50 @@ final class CombinedChecks {
         System.out.println("OK: combined sticks, hat, ABXY, L+R, trigger and independent motion");
     }
 
+    private static void checkDisconnects() {
+        for (MotionWindow window : MotionWindow.values()) {
+            for (int first = 0; first < 2; first++) {
+                Grip grip = new Grip(false);
+                grip.playerOne = first;
+                for (int survivor = 0; survivor < 2; survivor++) {
+                    MotionWindow.Ports ports = new MotionWindow.Ports();
+                    int before = window.gamepads(grip.registeredPads(Grip.BOTH, Grip.BOTH));
+                    int slot = grip.player(Grip.BOTH, survivor);
+                    int remaining = window.gamepads(grip.registeredPads(Grip.BOTH, 1 << survivor));
+                    int expected = window == MotionWindow.EDEN ? Grip.BOTH : slot;
+                    assert before == Grip.BOTH;
+                    assert remaining == (window == MotionWindow.EDEN && slot == 2 ? Grip.BOTH : slot);
+                    assert ports.slots(window, remaining, before) == expected;
+                    assert grip.source(Grip.BOTH, slot) == 1 << survivor;
+                    assert grip.motionSide(Grip.BOTH, slot) == survivor;
+                    assert ports.slots(window, before, remaining) == Grip.BOTH;
+                    assert ports.slots(window, window.gamepads(0), before) == 0;
+                }
+            }
+        }
+    }
+
     private static void checkSwitching() {
         MotionWindow eden = MotionWindow.EDEN;
-        int slots = MotionWindow.READY.slots(Grip.PAIR, 0);
-        assert slots == 1;
-        assert eden.slots(Grip.PAIR, slots) == 1;
+        MotionWindow.Ports ports = new MotionWindow.Ports();
+        int slots = ports.slots(MotionWindow.READY, Grip.PAIR, 0);
+        assert slots == Grip.BOTH;
+        assert ports.slots(eden, Grip.PAIR, slots) == Grip.BOTH;
+        assert ports.slots(eden, Grip.PAIR, 0) == 1;
+        assert MotionWindow.OTHER.changed(0,"com.android.documentsui","Files","") == MotionWindow.READY;
         Grip grip = new Grip(false);
         Buttons.Half l = new Buttons.Half(), r = new Buttons.Half();
         Buttons buttons = new Buttons();
         r.face = 8;
         l.face = 1;
         for (int i = 0; i < 20; i++) {
-            slots = eden.slots(Grip.BOTH, slots);
+            slots = ports.slots(eden, Grip.BOTH, slots);
             assert slots == Grip.BOTH;
             assert grip.source(Grip.BOTH, 1) == 2;
             assert grip.source(Grip.BOTH, 2) == 1;
             buttons.update(grip.source(Grip.BOTH, 2), l, r, grip);
             assert buttons.current[0] == 1;
-            slots = eden.slots(Grip.PAIR, slots);
+            slots = ports.slots(eden, Grip.PAIR, slots);
             assert slots == Grip.BOTH;
             assert grip.source(Grip.PAIR, 1) == Grip.PAIR;
             assert grip.source(Grip.PAIR, 2) == 0;
@@ -87,9 +129,24 @@ final class CombinedChecks {
             for (int v : buttons.current) assert v == 0;
             assert grip.motionSide(Grip.PAIR, 1) == 1;
         }
-        assert eden.slots(0, slots) == 0;
-        assert MotionWindow.GAME.slots(Grip.PAIR, slots) == 1;
-        assert MotionWindow.READY.slots(Grip.PAIR, slots) == 1;
+        assert ports.slots(eden, 0, slots) == 0;
+        slots = ports.slots(MotionWindow.READY, Grip.PAIR, 0);
+        assert ports.slots(MotionWindow.GAME, Grip.PAIR, slots) == Grip.BOTH;
+        for (int i = 0; i < 20; i++) {
+            slots = ports.slots(MotionWindow.GAME, Grip.BOTH, slots);
+            assert slots == Grip.BOTH;
+            slots = ports.slots(MotionWindow.GAME, Grip.PAIR, slots);
+            assert slots == 1;
+            assert ports.slots(MotionWindow.GAME, Grip.PAIR, slots) == 1;
+        }
+        assert ports.slots(MotionWindow.GAME, 0, slots) == 0;
+        assert ports.slots(MotionWindow.GAME, Grip.PAIR, 0) == Grip.BOTH;
+        assert ports.slots(MotionWindow.GAME, Grip.PAIR, Grip.BOTH) == Grip.BOTH;
+        assert ports.slots(MotionWindow.GAME, 0, Grip.BOTH) == 0;
+        System.out.println("OK: preserve gamepads through Recents and prepare both sensors on a late connection");
+        assert ports.slots(MotionWindow.GAME, 1, 0) == 1;
+        assert ports.slots(MotionWindow.READY, Grip.PAIR, 1) == Grip.BOTH;
+        System.out.println("OK: prepare both sensors at launch and disconnect P2 after each in-game merge");
         System.out.println("OK: P1 stays connected, P2 releases every input, both leave on disconnect");
     }
 

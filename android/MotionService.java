@@ -1,3 +1,4 @@
+// This file contains the connection to the motion helper for games that use tilt controls.
 package dev.joycon2.driver;
 
 import android.net.LocalSocket;
@@ -17,6 +18,7 @@ final class MotionService {
         private int wanted, ready;
         private int refused;
         private boolean pairedOnly;
+        private final MotionWindow.Ports ports = new MotionWindow.Ports();
 
         CombinedPad get(int mode) {
             return (ready & mode) != 0 ? pads[mode] : null;
@@ -29,7 +31,7 @@ final class MotionService {
         }
 
         void update(MotionWindow window, int desired, long time) {
-            int modes = window.slots(desired, wanted);
+            int modes = ports.slots(window, desired, wanted);
             if (pairedOnly && desired == Grip.PAIR) modes = Grip.PAIR;
             if (modes != wanted) {
                 for (int i=1; i<=Grip.PAIR; i*=2) if ((modes & i)==0) drop(i);

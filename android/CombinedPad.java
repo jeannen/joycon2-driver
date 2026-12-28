@@ -1,3 +1,4 @@
+// This file contains the virtual controller that sends buttons and motion to Android.
 package dev.joycon2.driver;
 
 import java.io.*;
@@ -94,8 +95,8 @@ final class CombinedPad implements AutoCloseable {
         } catch(IOException ignored){} finally {close();}
     }
 
-    void sendBuiltIn(ThorButtons thor) throws IOException {
-        byte[] state = thor.report(report);
+    void sendBuiltIn(ThorButtons thor, int side) throws IOException {
+        byte[] state = thor.report(report, side);
         socket.getOutputStream().write(state);
     }
     void send(int source,Buttons.Half l,Buttons.Half r,Grip grip,byte[] sample,boolean enabled,long time){
