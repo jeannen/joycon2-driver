@@ -1,4 +1,4 @@
 <resources>
     <string name="eden_name">Joy-Con 2 Driver · Peanuts and Eden</string>
-    <string name="eden_description">The driver uses the active screen to control motion in Peanuts and Banana Native. In Eden, it can use the Thor as Player 1 when the Joy-Cons disconnect. It can read Eden and Quick Settings controls and switch Controller style back to Standard. Other apps could then read or simulate gamepad presses until restart. Turn this service off to disable these features.</string>
+    <string name="eden_description">The driver checks which app is open so you can aim by tilting a Joy-Con in Peanuts and Banana Native. In Eden, you can use the Thor as Player 1 when both Joy-Cons disconnect.\n\nThe driver can read controls in Eden and Quick Settings and change Controller style back to Standard. Other apps could then read or send button presses until you restart. Turn this service off to stop both features.</string>
 </resources>

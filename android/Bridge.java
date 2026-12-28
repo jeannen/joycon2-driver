@@ -8,8 +8,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 
 public final class Bridge extends Service {
-    static volatile String heading="Driver off";
-    static volatile String hint="Open Settings and turn on the driver.";
+    static volatile String heading="Joy-Cons disabled";
+    static volatile String hint="Open Settings and select Enable Joy-Cons.";
     static volatile boolean running;
     static final AtomicReference<Session> current = new AtomicReference<>();
     final Handler handler=new Handler(Looper.getMainLooper());
@@ -68,7 +68,7 @@ public final class Bridge extends Service {
         PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,Setup.class),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,2,new Intent(this,Bridge.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
         Notification note=new Notification.Builder(this,"joy").setContentTitle("Joy-Con 2 Driver")
-            .setContentText("Listens only while Bluetooth is on. Tap to check controllers.").setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentText("Tap to check your Joy-Cons or test the buttons.").setSmallIcon(android.R.drawable.ic_media_play)
             .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
         startForeground(7,note);
         running=true;
@@ -87,7 +87,6 @@ public final class Bridge extends Service {
         stopping=false;
         status("Starting","Looking for Joy-Cons.");
         worker=new Thread(()->{
-            String failure=null;
             try(Session session=new Session(this)){
                 if (Thread.currentThread().isInterrupted() || stopping) return;
                 current.set(session);
@@ -100,16 +99,14 @@ public final class Bridge extends Service {
             catch(Throwable e){
                 if(!stopping) {
                     android.util.Log.e("JoyConDriver","Session error",e);
-                    failure=e.getMessage()==null?"Bluetooth interrupted":e.getMessage();
                 }
             }finally{
-                String message=failure;
-                handler.post(()->finishSession(message));
+                handler.post(this::finishSession);
             }
         });
         worker.start();
     }
-    void finishSession(String failure){
+    void finishSession(){
         if(destroyed) return;
         worker=null;
         battery="";
@@ -118,7 +115,7 @@ public final class Bridge extends Service {
             listen();
             return;
         }
-        status("Waiting",failure==null?"Restarting scan.":failure);
+        status("Connection interrupted","The driver will look for your Joy-Cons again in 30 seconds.");
         handler.postDelayed(this::listen,30000);
     }
     void pause(){
@@ -132,7 +129,7 @@ public final class Bridge extends Service {
         stopping=true;
         if(worker!=null) worker.interrupt();
         handler.removeCallbacksAndMessages(null);
-        status("Driver off","Open Settings and turn on the driver.");
+        status("Joy-Cons disabled","Open Settings and select Enable Joy-Cons.");
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }

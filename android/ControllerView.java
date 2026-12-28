@@ -13,7 +13,7 @@ final class ControllerView extends View {
     private final LinearGradient finish = new LinearGradient(0,0,64,180,
         0xff56565a, 0xff39393d, Shader.TileMode.CLAMP);
     private static final int PRESSED = 0xff55f5dd;
-    private int leftButtons, rightButtons;
+    private int leftButtons, rightButtons, sync;
     private int connected = -1, layout;
     private boolean rightFirst;
     private final float[] axes = new float[4];
@@ -52,6 +52,12 @@ final class ControllerView extends View {
         invalidate();
     }
 
+    void showSync(int sides) {
+        if (sync == sides) return;
+        sync = sides;
+        invalidate();
+    }
+
     void showButtons(int left, int right) {
         if (left == leftButtons && right == rightButtons) return;
         leftButtons = left;
@@ -69,7 +75,17 @@ final class ControllerView extends View {
         float scale = Math.min(getWidth()/292f, getHeight()/195f);
         canvas.translate(getWidth()/2f, getHeight()/2f);
         canvas.scale(scale, scale);
-        if (layout == Grip.BOTH) {
+        if (sync != 0) {
+            canvas.translate(-114,-92);
+            half(canvas,false);
+            canvas.translate(160,0);
+            half(canvas,true);
+            paint.setColor(PRESSED);
+            paint.setTextSize(12);
+            canvas.drawText("SYNC",-46,78,paint);
+            if ((sync & 1) != 0) marker(canvas,-95,-67);
+            if ((sync & 2) != 0) marker(canvas,3,-25);
+        } else if (layout == Grip.BOTH) {
             sideways(canvas, rightFirst, -47, 1);
             sideways(canvas, !rightFirst, 47, 2);
         } else if (layout == 1 || layout == 2) {
@@ -80,6 +96,14 @@ final class ControllerView extends View {
             canvas.translate(106, 0);
             half(canvas, true);
         }
+    }
+
+    private void marker(Canvas c, float x, float end) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2);
+        c.drawCircle(x,74,6,paint);
+        c.drawLine(x + (end > x ? 6 : -6),74,end,74,paint);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     private void sideways(Canvas c, boolean right, int y, int player) {

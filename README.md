@@ -22,25 +22,25 @@ You can also [download the APK directly](https://github.com/jeannen/joycon2-driv
 
 If another Joy-Con driver is running, stop its listener before you start this one.
 
-1. Turn on Bluetooth. Open Joy-Con 2 Driver, select **Connect Joy-Cons** and allow **Nearby devices**. If you already finished setup, use **Settings → Driver**.
+1. Turn on Bluetooth. Open Joy-Con 2 Driver, select **Connect Joy-Cons** and allow **Nearby devices**. If you already finished setup, use **Settings → Enable Joy-Cons**.
 2. Hold the small round **SYNC** button between SL and SR on each Joy-Con until the lights move. Release and keep both sticks centered until the driver sees both.
-3. Select **Keep the driver running**. In **Thor settings → Whitelist application → ⋮ → Add whitelist**, select **Joy-Con 2 Driver** and tap **Save**. Go back to the driver.
-4. Select **Done** to start playing, or select [**Thor setup**](#thor-setup) for button reconnect and motion.
+3. Select **Keep Joy-Cons connected → Open Thor settings**. In **Thor settings → Whitelist application → ⋮ → Add whitelist**, select **Joy-Con 2 Driver** and tap **Save**. Go back to the driver. You can find these steps again in **Help**.
+4. Select **Done** to start playing, or select [**Reconnect and motion controls**](#thor-setup) for button reconnect and motion.
 
 You can close setup and use **Clear all** in Recents. The driver keeps running. If you use **Force stop** in Android settings, reopen Joy-Con 2 Driver and turn it on in **Settings**.
 
 The driver remembers one left and one right controller. To replace them, [remove the startup task](#remove-setup) if enabled, clear the driver's storage and repeat setup. This also clears your layout.
 
-When Bluetooth is off, the driver waits for you to turn it on. To stop listening, select **Settings → Driver → Turn off**. After a restart or update, the driver resumes if it’s on, Nearby devices is allowed and you’ve saved at least one controller.
+When Bluetooth is off, the driver waits for you to turn it on. To stop listening, select **Settings → Enable Joy-Cons → Disconnect**. After a restart or update, the driver resumes if it’s on, Nearby devices is allowed and you’ve saved at least one controller.
 
 ## Thor setup
 
 **Optional, for AYN Thor build `Thor_V1.0.0.377_20260206_165408_user` only.** This adds an administrator task at startup. An error could interrupt Bluetooth or prevent startup. Skip this if another app manages startup. Leave the Thor’s security settings alone.
 
-1. Connect both Joy-Cons with SYNC. Open **Settings → Thor setup → Set up reconnect and motion**. Choose **Save setup file**.
-2. Tap **Open Thor settings**. Scroll down to **Run script as Root**. Select the file you just saved in Downloads, usually **InstallJoyCon.sh**. Tap **Run** and restart your Thor.
-3. Open Joy-Con 2 Driver and connect both with SYNC if needed. Choose **Pair both** once. This can replace a saved Switch pairing. **Skip** keeps your pairings and lets you use SYNC. You can choose **Pair both Joy-Cons** later in **Thor setup**.
-4. Check **Settings → Thor setup**. Turn on [motion controls](#motion-controls) if you want them. Delete the downloaded script. If the switches are missing, the Thor’s “Run script completed” message alone does not confirm setup.
+1. Connect both Joy-Cons with SYNC. Open **Settings → Reconnect and motion controls → Set up reconnect and motion**. Choose **Save setup file**.
+2. Select **Open Thor settings → Run script as Root → Select a script**. In **Downloads**, choose the file shown in the driver, usually **InstallJoyCon.sh**. Tap **Run** and restart your Thor.
+3. Open Joy-Con 2 Driver and connect both with SYNC if needed. Choose **Pair both** once. This can replace a saved Switch pairing. **Skip** keeps your pairings and lets you use SYNC. You can choose **Pair both Joy-Cons** later in **Reconnect and motion controls**.
+4. Check **Settings → Reconnect and motion controls**. Turn on [motion controls](#motion-controls) if you want them. Delete the downloaded script. If **Reconnect with a button** is missing after the restart, hold SYNC to play and check the instructions on that screen.
 
 **Next time**, leave Bluetooth on and press a button on each Joy-Con. If one stays disconnected, hold SYNC. You can turn off automatic reconnect and keep motion on, or the other way around.
 
@@ -63,11 +63,11 @@ With both Joy-Cons connected and out of the grip, **hold C for three seconds** t
 | One controller | Light 1 | Light 1 |
 | Two controllers by default | Light 2 | Light 1 |
 
-Select **Settings → Player 1 when sideways** to swap players. The driver remembers your choice.
+Select **Settings → Sideways controls → Player 1** to swap players. The driver remembers your choice.
 
 Attach both Joy-Cons to the charging grip to use them as one controller. If you set **Settings → C button → Use in games**, hold **− and +** together for three seconds instead of C.
 
-When you hold a Joy-Con sideways, use **SL** and **SR**. By default, the driver ignores L, ZL, R and ZR in games. If a game needs those buttons, turn on **Settings → L, ZL, R and ZR when sideways**. This setting leaves paired controls and mouse clicks unchanged.
+When you hold a Joy-Con sideways, use **SL** and **SR**. By default, the driver ignores L, ZL, R and ZR in games. If a game needs those buttons, turn on **Settings → Sideways controls → L, ZL, R and ZR**. This setting leaves paired controls and mouse clicks unchanged.
 
 HOME opens the Android home screen. Capture goes back. When playing as one gamepad, hold Capture and tap + for a screenshot. GL and GR send Button 1 and Button 2 on a separate input device. Some games may ignore them.
 
@@ -79,11 +79,11 @@ Use the Joy-Cons as one controller. Apps that support a separate motion source c
 
 Check the gyro under **Test buttons and sticks**. Motion reporting stops when you leave the test and no app requests it.
 
-Under **Settings → Motion and vibration → Vibration style**, choose **Enhanced** (default) to boost soft effects and fade out short pulses over 96 milliseconds. Choose **Original** to use the strength Android sends. Both styles have the same maximum. When you play with both Joy-Cons as one controller, both receive the same effect.
+Under **Settings → Vibration → Vibration style**, choose **Enhanced** (default) to boost soft effects and fade out short pulses over 96 milliseconds. Choose **Original** to use the strength Android sends. Both styles have the same maximum. When you play with both Joy-Cons as one controller, both receive the same effect.
 
 For vibration on both sideways Joy-Cons in Eden on Thor firmware 377, use the current [motion setup](#motion-controls) and [select both controllers in Eden](#switch-back-to-the-thor-in-eden). Without that setup, the Thor can disable vibration on Player 1.
 
-When Android sends only “on” or “off”, the driver uses **50%** for “on”. Change this under **Settings → Motion and vibration → Default strength**. Select a level to feel a short pulse. **Game vibration** turns all game effects on or off.
+When Android sends only “on” or “off”, the driver uses **50%** for “on”. Change this under **Settings → Vibration → Default strength**. Select a level to feel a short pulse. **Game vibration** turns all game effects on or off.
 
 If you set up motion before 0.1.10, your existing helper still works for one pair with on/off rumble. For separate motion and variable vibration, [remove the old motion setup](#remove-setup), restart, then [set up motion controls again](#motion-controls). Updating the APK alone leaves the old helper in place.
 
@@ -95,13 +95,13 @@ On Thor firmware 377, a pair uses the right Joy-Con for aiming. In two-player mo
 
 #### Motion controls
 
-In **Settings → Thor setup**, select **Open Accessibility** if prompted. Enable **Joy-Con 2 Driver · Peanuts and Eden**. This lets the driver detect games and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden). Return to **Thor setup** and turn on **Motion controls**.
+In **Settings → Reconnect and motion controls**, select **Open Accessibility** if prompted. Enable **Joy-Con 2 Driver · Peanuts and Eden**. This lets the driver detect games and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden). Return to **Reconnect and motion controls** and turn on **Motion controls**.
 
 If you only want motion, choose **Set up motion only** during [Thor setup](#thor-setup). To add button reconnect later, remove that setup, restart, then set up both features.
 
 #### Remove setup
 
-Before uninstalling or clearing app storage, open **Settings → Thor setup**. Choose **Remove setup** or **Restore previous setup**. Save the removal file. Open **Thor settings → Run script as Root**, run the new **RemoveJoyCon.sh** from Downloads and restart. Delete the file afterward.
+Before uninstalling or clearing app storage, open **Settings → Reconnect and motion controls**. Choose **Remove setup** or **Restore previous setup**. Save the removal file. Open **Thor settings → Run script as Root**, run the new **RemoveJoyCon.sh** from Downloads and restart. Delete the file afterward.
 
 Restoring brings back the previous startup task, which may still provide motion. Uninstalling the app by itself leaves the startup files and saved Bluetooth addresses on the device.
 
