@@ -1,6 +1,6 @@
 # Reconnect a Joy-Con 2 with a button
 
-This is Bluetooth firmware source for a private build. It cannot be installed through Obtainium. The driver APK on stock Thor firmware 377 still needs SYNC.
+This is Bluetooth firmware source for a private build. It cannot be installed through Obtainium. The APK uses a [separate Bluetooth component](hci/) for [Thor setup](../../README.md#thor-setup).
 
 The [previous Thor test](../../docs/technical/release.md#simultaneous-button-test-on-firmware-377) used a temporary administrator helper. It verified input with the public address. It did not exercise this patch.
 
@@ -25,7 +25,7 @@ Right=static,C2:00:00:00:00:02
 
 Use the controller's Bluetooth address and its actual address type. Keep real values out of version control. Omit either entry to disable that side. Remove the section to disable both after Bluetooth restarts. Firmware updates must preserve this private configuration and the source change. The stock service does not implement this section.
 
-The driver still initiates the connection. Both controllers must already remember the handheld. On a patched build the app's **Try saved Joy-Cons** option lets the user stop button attempts without losing their pairings.
+The driver still initiates the connection. Both controllers must already remember the handheld. On a patched build the app's **Automatic reconnect** option lets the user stop button attempts without losing their pairings.
 
 ## Verification
 

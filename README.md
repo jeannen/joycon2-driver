@@ -1,8 +1,12 @@
 # Joy-Con 2 Driver for Android
 
-Use two Joy-Con 2 controllers as one gamepad or two separate gamepads on an AYN Thor. This unofficial Android 13 preview uses normal Bluetooth. Buttons and sticks work without root. The optional motion setup for Peanuts and Banana Native uses the Thor’s administrator mode.
+Use two Joy-Con 2 controllers as one gamepad or give one to a second player. The driver runs in the background on the AYN Thor.
 
-**To reconnect, hold SYNC on each Joy-Con until the lights move.** You can do both at the same time. The driver listens in the background with setup closed. On Thor firmware 377, tapping a regular button such as A does not reliably reconnect a controller.
+- **Quick start** — Hold SYNC on each Joy-Con. Buttons and sticks work without administrator access.
+- **Button reconnect** — On compatible Thor 377 devices, [set up both Joy-Cons once](#thor-setup). After that, tap a button on each to reconnect, even after a restart.
+- **Motion, vibration and mouse** — Aim by tilting a Joy-Con, adjust rumble strength or slide a Joy-Con on a table to move the pointer.
+
+This is an unofficial Android 13 preview. Support varies by game and emulator.
 
 ## Install
 
@@ -21,19 +25,28 @@ If another Joy-Con driver is running, stop its listener before you start this on
 1. Turn on Bluetooth. Open Joy-Con 2 Driver, select **Connect Joy-Cons** and allow **Nearby devices**. If you already finished setup, use **Settings → Driver**.
 2. Hold the small round **SYNC** button between SL and SR on each Joy-Con until the lights move. Release and keep both sticks centered until the driver sees both.
 3. Select **Keep the driver running**. In **Thor settings → Whitelist application → ⋮ → Add whitelist**, select **Joy-Con 2 Driver** and tap **Save**. Go back to the driver.
-4. For motion in Peanuts or Banana Native, select [**Motion controls**](#motion-controls). Otherwise select **Done** and open your game.
+4. Select **Done** to start playing, or select [**Thor setup**](#thor-setup) for button reconnect and motion.
 
 You can close setup and use **Clear all** in Recents. The driver keeps running. If you use **Force stop** in Android settings, reopen Joy-Con 2 Driver and turn it on in **Settings**.
 
-The driver remembers one left and one right controller. To replace them, [remove motion setup](#remove-motion-setup) if enabled, clear the driver's storage and repeat setup. This also clears your layout.
+The driver remembers one left and one right controller. To replace them, [remove the startup task](#remove-setup) if enabled, clear the driver's storage and repeat setup. This also clears your layout.
 
 When Bluetooth is off, the driver waits for you to turn it on. To stop listening, select **Settings → Driver → Turn off**. After a restart or update, the driver resumes if it’s on, Nearby devices is allowed and you’ve saved at least one controller.
 
-### Can I reconnect with A?
+## Thor setup
 
-On Thor firmware 377, keep using **SYNC**. If your firmware supports button reconnect, open **Settings → Button reconnect** and select a connected Joy-Con. Choose **Test**. When the lights go out, tap **A** on the right Joy-Con or **↑** on the left. Repeat for the other side.
+**Optional, for AYN Thor build `Thor_V1.0.0.377_20260206_165408_user` only.** This adds an administrator task at startup. An error could interrupt Bluetooth or prevent startup. Skip this if another app manages startup. Leave the Thor’s security settings alone.
 
-If you see **Button worked**, you can reconnect that Joy-Con with a button while setup is closed. If you see **No input received**, hold **SYNC**. You can turn off **Try saved Joy-Cons** without losing your pairings.
+1. Connect both Joy-Cons with SYNC. Open **Settings → Thor setup → Set up reconnect and motion**. Choose **Save setup file**.
+2. Tap **Open Thor settings**. Scroll down to **Run script as Root**. Select the file you just saved in Downloads, usually **InstallJoyCon.sh**. Tap **Run** and restart your Thor.
+3. Open Joy-Con 2 Driver and connect both with SYNC if needed. Choose **Pair both** once. This can replace a saved Switch pairing. **Skip** keeps your pairings and lets you use SYNC. You can choose **Pair both Joy-Cons** later in **Thor setup**.
+4. Check **Settings → Thor setup**. Turn on [motion controls](#motion-controls) if you want them. Delete the downloaded script. If the switches are missing, the Thor’s “Run script completed” message alone does not confirm setup.
+
+**Next time**, leave Bluetooth on and press a button on each Joy-Con. If one stays disconnected, hold SYNC. You can turn off automatic reconnect and keep motion on, or the other way around.
+
+**What changes on the Thor?** At startup the Bluetooth service loads a local component. Bluetooth briefly disconnects if it was on and stays off if it was off. The component handles Bluetooth traffic locally. When a saved Joy-Con wakes, a matching connection started within three seconds can use the Thor’s permanent address. A nearby observer could see it. Turning off automatic reconnect stops the driver from connecting on button presses. To remove the component, [remove setup](#remove-setup).
+
+App updates keep the installed startup task. If a firmware update changes the build, the task stops loading the helpers. Use SYNC until your firmware is supported.
 
 ## Test buttons and sticks
 
@@ -72,7 +85,7 @@ For vibration on both sideways Joy-Cons in Eden on Thor firmware 377, use the cu
 
 When Android sends only “on” or “off”, the driver uses **50%** for “on”. Change this under **Settings → Motion and vibration → Default strength**. Select a level to feel a short pulse. **Game vibration** turns all game effects on or off.
 
-If you set up motion before 0.1.10, your existing helper still works for one pair with on/off rumble. For separate motion and variable vibration, [remove the old motion setup](#remove-motion-setup), restart, then [set up motion controls again](#motion-controls). Updating the APK alone leaves the old helper in place.
+If you set up motion before 0.1.10, your existing helper still works for one pair with on/off rumble. For separate motion and variable vibration, [remove the old motion setup](#remove-setup), restart, then [set up motion controls again](#motion-controls). Updating the APK alone leaves the old helper in place.
 
 If the emulator vibrates the console instead, select the controller as its vibration output.
 
@@ -82,24 +95,19 @@ On Thor firmware 377, a pair uses the right Joy-Con for aiming. In two-player mo
 
 #### Motion controls
 
-Choose **Motion controls** during first setup or under **Settings → Motion and vibration**. If it already says **On**, [start the game](#start-the-game). If it says **Off**, open it and switch it on.
+In **Settings → Thor setup**, select **Open Accessibility** if prompted. Enable **Joy-Con 2 Driver · Peanuts and Eden**. This lets the driver detect games and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden). Return to **Thor setup** and turn on **Motion controls**.
 
-If it says **Set up**, follow the steps on screen. The Thor uses administrator access at startup. A bad startup script can prevent the device from starting. Run only the file you just saved from a build you trust. Skip motion if you already use another startup script.
+If you only want motion, choose **Set up motion only** during [Thor setup](#thor-setup). To add button reconnect later, remove that setup, restart, then set up both features.
 
-1. If prompted, select **Open Accessibility**. Turn on **Joy-Con 2 Driver · Peanuts and Eden**, then go back. This lets the driver detect Peanuts and Banana Native and enables [controller switching in Eden](#switch-back-to-the-thor-in-eden).
-2. Choose **Enable motion controls**. The driver saves a file to Downloads. Tap **Open Thor settings**.
-3. Scroll down to **Run script as Root**. Select the file shown by the driver, usually **InstallJoyMotion.sh**. Tap **Run** and restart the Thor.
-4. Check that **Motion controls** says **On**. The Thor can display “Run script completed” even if setup failed. Delete the downloaded file once you confirm it worked.
+#### Remove setup
 
-The Thor starts a verified copy of the motion helper at boot. The helper gives up administrator access before handling input. It keeps permission to create virtual controllers. App updates leave this copy in place.
+Before uninstalling or clearing app storage, open **Settings → Thor setup**. Choose **Remove setup** or **Restore previous setup**. Save the removal file. Open **Thor settings → Run script as Root**, run the new **RemoveJoyCon.sh** from Downloads and restart. Delete the file afterward.
 
-#### Remove motion setup
-
-Before uninstalling the driver or clearing storage, open **Settings → Motion and vibration → Motion controls → Remove motion setup**. Tap **Save removal file**, run **RemoveJoyMotion.sh** the same way and restart. Uninstalling the app alone leaves the startup task and its saved copy behind.
+Restoring brings back the previous startup task, which may still provide motion. Uninstalling the app by itself leaves the startup files and saved Bluetooth addresses on the device.
 
 #### Start the game
 
-1. At Home, hold **SYNC** on each Joy-Con. Check the lights before launching the game. If you need to change modes, hold **C** for three seconds.
+1. At Home, reconnect both Joy-Cons with a button or SYNC. Check the lights before launching the game. If you need to change modes, hold **C** for three seconds.
 2. When the lights show the players, open the game. On the Players screen, press **L + R** for a pair or **SL + SR** on each single controller. Check the player order before you continue.
 3. If Peanuts misses a gyro after changing controllers during a game, save and close the game. Reopen it with the controllers already connected.
 
@@ -123,11 +131,14 @@ Rest either Joy-Con on a table with SL and SR facing down. Slide it to move the 
 
 Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. For APK builds on macOS or Linux, install Android NDK r28c (28.2.13676358) with SDK Manager or set `ANDROID_NDK_HOME` to your NDK directory. Install `zip` and `shasum`. See the [third-party notices](assets/NOTICE.txt).
 
+The APK also builds the [Thor Bluetooth component](patches/qualcomm/hci/). Set `THOR_HIDL_DIR` and `THOR_VNDK_INCLUDE` as described there. The build checks the compiled component against the tested binary hash.
+
 ```sh
 bash check.sh
 bash build.sh
+python3 tests/setup.py build/joycon2-driver-debug.apk
 ```
 
-The first command runs offline tests. The second also runs them and creates `build/joycon2-driver-debug.apk`. Debug builds use a separate package and a new temporary signing key each time. Installing a new debug build requires removing the previous debug package and loses its settings.
+The last command tests the installer and removal in a temporary directory without administrator access. The first command runs offline tests. The second also runs them and creates `build/joycon2-driver-debug.apk`. Debug builds use a separate package and a new temporary signing key each time. Installing a new debug build requires removing the previous debug package and loses its settings.
 
 See [developer notes](docs/README.md) for compatibility and distribution.
