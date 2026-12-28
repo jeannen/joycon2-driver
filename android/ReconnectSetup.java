@@ -11,29 +11,25 @@ import android.widget.Toast;
 final class ReconnectSetup {
     private static String side(int index) { return index == 0 ? "Left" : "Right"; }
 
-    private static String detail(Session session, int index) {
+    static String detail(Session session, int index) {
+        if (session == null) return "Driver offline";
         switch (session.reconnect[index].result()) {
-            case VERIFIED: return "Button reconnect worked";
-            case SYNC: return "Connected using SYNC";
+            case VERIFIED: return "Button worked";
+            case SYNC: return session.connected.get(index) == null ? "Hold SYNC" : "Test a button";
             case WAITING: return "Press a button";
             case CONNECTING: return "Waiting for input";
             case FAILED: return "No input received";
-            case OTHER_HOST: return "Looking for a different console";
+            case OTHER_HOST: return "Different console";
             default: return "No test yet";
         }
     }
 
-    static void show(Setup activity) {
+    static void select(Setup activity, int index) {
         Session session = Bridge.current.get();
-        if (session == null) return;
-        String[] items = new String[2];
-        for (int i=0; i<2; i++) items[i] = side(i)+"   ·   "+detail(session,i);
-        new AlertDialog.Builder(activity).setTitle("Check button reconnect")
-            .setItems(items, (dialog, index) -> select(activity, session, index))
-            .setNegativeButton("Close",null).show();
-    }
-
-    private static void select(Setup activity, Session session, int index) {
+        if (session == null || !session.buttonReconnect()) {
+            Toast.makeText(activity,"Turn on Bluetooth and the driver first.",Toast.LENGTH_SHORT).show();
+            return;
+        }
         JoyRadio link = session.connected.get(index);
         if (session != Bridge.current.get() || link == null || link.closed || link.pairing) {
             Toast.makeText(activity,"Connect the "+side(index).toLowerCase(java.util.Locale.ROOT)+
@@ -44,7 +40,7 @@ final class ReconnectSetup {
         AlertDialog.Builder options = new AlertDialog.Builder(activity)
             .setTitle(side(index)+" Joy-Con")
             .setMessage("Test disconnects this Joy-Con. Wait for its lights to go out, then tap "+
-                button+". If it stays off, hold SYNC to connect again. Your pairing stays the same.")
+                button+". If you get no input, hold SYNC to connect again. Your pairing stays the same.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Test",(dialog,which) -> link.testWake(session));
         if (link.syncing) options.setNeutralButton("Change console", (d,w) -> address(activity,session,link));
@@ -69,11 +65,12 @@ final class ReconnectSetup {
             field.setText(adapter);
             field.setEnabled(false);
         } else {
-            field.setText(session.prefs.getString("host"+(1-link.index),""));
+            String other = session.prefs.getString("host"+(1-link.index),"");
+            field.setText(session.prefs.getString("host"+link.index,other));
         }
         AlertDialog dialog = new AlertDialog.Builder(activity)
             .setTitle(side(link.index)+" Joy-Con · Save this Thor?")
-            .setMessage("This replaces the console the Joy-Con remembers. Check the Bluetooth address in Settings → About handheld console. Even after saving, some firmware still requires SYNC.")
+            .setMessage("This replaces the console the Joy-Con remembers. Check the Bluetooth address in Settings → About handheld console. On Thor firmware 377 you will still need SYNC.")
             .setView(field)
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Replace pairing",null).show();
@@ -95,7 +92,7 @@ final class ReconnectSetup {
             String result;
             try {
                 link.remember(session,value);
-                result = "Pairing acknowledged. Use Reconnect to test a button.";
+                result = "Pairing saved. Select this Joy-Con again to test a button.";
             } catch (Exception error) {
                 result = "Pairing could not be confirmed. Connect with SYNC and check the address.";
             }

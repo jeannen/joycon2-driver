@@ -17,9 +17,10 @@ public final class Setup extends Activity {
     private static final int AQUA=0xff55f5dd, LINE=0xff707070;
     private static final int MATCH=-1, WRAP=-2;
     private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
-    private enum Page { WELCOME, GYRO, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, MOTION, STRENGTH, MOUSE }
+    private enum Page { WELCOME, GYRO, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, RECONNECT, MOTION, STRENGTH, MOUSE }
     private static final int[] STRENGTHS = {25, 50, 75, 100};
     private TextView gyro;
+    private final TextView[] reconnectStatus = new TextView[2];
     private Page motionParent = Page.MOTION;
     private boolean inSettings;
     private TextView connectValue;
@@ -205,8 +206,25 @@ public final class Setup extends Activity {
                 row("Motion and vibration",null,() -> open(Page.MOTION));
                 row("Mouse",null,() -> open(Page.MOUSE));
                 if (EdenService.supported()) row("Player 1 in Eden",null,() -> open(Page.EDEN));
-                if (getPackageName().endsWith(".debug"))
-                    row("Test reconnect",null,() -> ReconnectSetup.show(this));
+                row("Button reconnect",null,() -> open(Page.RECONNECT));
+                break;
+            case RECONNECT:
+                title.setText("Button reconnect");
+                boolean enabled = prefs.getBoolean("buttonReconnect", true);
+                row("Try saved Joy-Cons", enabled ? "On" : "Off", () -> {
+                    Session session = Bridge.current.get();
+                    if (session != null) session.setButtonReconnect(!enabled);
+                    else prefs.edit().putBoolean("buttonReconnect", !enabled).apply();
+                    open(Page.RECONNECT);
+                });
+                if (enabled) {
+                    reconnectStatus[0] = row("Left Joy-Con", "", () -> ReconnectSetup.select(this, 0));
+                    reconnectStatus[1] = row("Right Joy-Con", "", () -> ReconnectSetup.select(this, 1));
+                    detail("","Connect with SYNC, then select a Joy-Con to test a button. The test disconnects only that Joy-Con.");
+                    detail("","On Thor firmware 377, Bluetooth usually needs SYNC even after pairing.");
+                } else {
+                    detail("","Hold SYNC on each Joy-Con to reconnect. Your saved pairings stay the same.");
+                }
                 break;
             case MOTION:
                 title.setText("Motion and vibration");
@@ -266,7 +284,7 @@ public final class Setup extends Activity {
                 title.setText("Connect your Joy-Cons");
                 detail("First time","Turn on Bluetooth. In Settings, turn on the driver and allow Nearby devices.");
                 detail("Connect","Hold the round SYNC button between SL and SR on each Joy-Con. Release when the lights flash.");
-                detail("Next time","Hold SYNC on each Joy-Con. You can leave this screen closed.");
+                detail("Next time","After a successful button test, press a button on each Joy-Con. Otherwise hold SYNC. You can leave this screen closed.");
                 break;
             case PLAYERS:
                 title.setText("One or two players");
@@ -472,6 +490,7 @@ public final class Setup extends Activity {
             case C_BUTTON:
             case MOTION:
             case MOUSE:
+            case RECONNECT:
             case EDEN:
             case STOP:
                 open(Page.SETTINGS);
@@ -520,6 +539,11 @@ public final class Setup extends Activity {
         if (!Bridge.battery.isEmpty()) help = Bridge.battery + (help.isEmpty() ? "" : ". " + help);
         hint.setText(help);
         hint.setVisibility(help.isEmpty() ? View.GONE : View.VISIBLE);
+        if (page == Page.RECONNECT && prefs.getBoolean("buttonReconnect", true)) {
+            for (int i=0; i<2; i++) {
+                reconnectStatus[i].setText(ReconnectSetup.detail(session,i));
+            }
+        }
         if (page == Page.SETTINGS) {
             power.setText(Bridge.running ? "On" : "Off");
             cValue.setText(gameC() ? "In games" : "One or two players");

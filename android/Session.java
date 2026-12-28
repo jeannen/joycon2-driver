@@ -21,6 +21,7 @@ final class Session implements AutoCloseable {
     };
     boolean scanning;
     final long[] retryAt=new long[2];
+    private final Wake.Dial buttonDial = new Wake.Dial();
     final Wake[] wake={new Wake(),new Wake()};
     final Reconnect[] reconnect = {new Reconnect(), new Reconnect()};
     final AtomicReferenceArray<JoyRadio> connected = new AtomicReferenceArray<>(2);
@@ -63,6 +64,17 @@ final class Session implements AutoCloseable {
         selected=prefs.getInt("layout",4);
     }
 
+    boolean buttonReconnect() {
+        return prefs.getBoolean("buttonReconnect", true);
+    }
+
+    void setButtonReconnect(boolean enable) {
+        prefs.edit().putBoolean("buttonReconnect", enable).apply();
+        events.offer(BUTTON_SETTING);
+    }
+
+    private static final Object BUTTON_SETTING = new Object();
+
     final class Reader extends Thread {
         final JoyRadio link;
         final Rumble.Envelope vibration = new Rumble.Envelope();
@@ -79,9 +91,13 @@ final class Session implements AutoCloseable {
         }
         @Override public void run(){
             try {
-                // Give the Thor time to select its local address after a saved wake.
-                if (!link.syncing) Thread.sleep(350);
-                link.open(context);
+                if (link.syncing) link.connect(context);
+                else {
+                    Thread.sleep(Wake.SETTLE_MS);
+                    buttonDial.connect(() -> !Bridge.stopping && Bridge.current.get() == Session.this && buttonReconnect(),
+                        () -> link.connect(context), link::close);
+                }
+                link.configure();
                 while(!isInterrupted()){
                     byte[] report=link.report();
                     if(!reports.offer(report)) throw new java.io.IOException("Input queue full");
@@ -101,10 +117,13 @@ final class Session implements AutoCloseable {
         }
         int ready=(halves[0].ready?1:0)|(halves[1].ready?2:0);
         if (ready == 0) {
-            Bridge.status("Connect your Joy-Cons","Hold SYNC on each Joy-Con until the lights flash. SYNC is between SL and SR.");
+            if (buttonReconnect() && reconnect[0].verified() && reconnect[1].verified())
+                Bridge.status("Connect your Joy-Cons","Press a button on each Joy-Con. If it stays off, hold SYNC.");
+            else Bridge.status("Connect your Joy-Cons","Hold SYNC on each Joy-Con until the lights flash. SYNC is between SL and SR.");
         } else if (ready != 3) {
             String other = ready == 1 ? "right" : "left";
-            String hint = "Hold SYNC on the " + other + " Joy-Con";
+            boolean buttons = buttonReconnect() && reconnect[ready == 1 ? 1 : 0].verified();
+            String hint = (buttons ? "Press a button on the " : "Hold SYNC on the ") + other + " Joy-Con";
             hint += active == 0 ? " or press SL and SR together to play sideways." : " to use both Joy-Cons.";
             Bridge.status(ready == 1 ? "Left Joy-Con connected" : "Right Joy-Con connected",hint);
         } else if (startup.preparing()) {
@@ -363,7 +382,8 @@ final class Session implements AutoCloseable {
             else rightSpeed = 0;
             route(index,null);
             show();
-            if(!reader.link.syncing && !reader.receivedInput) {
+            if(!reader.link.syncing && !reader.receivedInput && buttonReconnect()) {
+                wake[index].failed(reader.link.disconnectStatus, now());
                 String side=index==0?"left":"right";
                 Bridge.status("Connect the "+side+" Joy-Con","Hold SYNC between SL and SR until the lights flash.");
             }
@@ -395,13 +415,16 @@ final class Session implements AutoCloseable {
         boolean matching=saved.equals(result.getDevice().getAddress());
         boolean setup=sync(data);
         if (!Wake.allowed(saved, result.getDevice().getAddress(), setup, Setup.visible)) return;
-        if(!wake[i].accept(setup,matching,result.getTimestampNanos()/1000000L)) return;
+        long seen = result.getTimestampNanos()/1000000L;
+        if (!setup && (!buttonReconnect() || seen < retryAt[i] || now() - seen > 3000)) return;
         byte[] host = Protocol.address(prefs.getString("host"+i,null));
         if (!setup && host != null && !Protocol.targets(data,host)) {
+            if (reconnect[i].result() == Reconnect.Result.OTHER_HOST) return;
             reconnect[i].otherHost();
             Bridge.status("Different console", "Hold SYNC on the "+(i==0?"left":"right")+" Joy-Con to connect it here.");
             return;
         }
+        if (!wake[i].accept(setup, matching, seen)) return;
         reconnect[i].observed(setup);
         if (!setup) Bridge.status("Connecting", "Waiting for input from the "+(i==0?"left":"right")+" Joy-Con.");
         log((i==0?"Left":"Right")+(setup?" SYNC":" remembered wake"));
@@ -418,9 +441,21 @@ final class Session implements AutoCloseable {
             else if(scanning && halves[0].ready && halves[1].ready) scan(false);
             long wait = Math.max(0, Math.min(2000, nextVibration - now()));
             Object event=events.poll(wait,TimeUnit.MILLISECONDS);
+            if (event == BUTTON_SETTING) {
+                for (int i=0; i<2; i++) {
+                    wake[i] = new Wake();
+                    Reader reader = readers[i];
+                    if (!buttonReconnect()) {
+                        reconnect[i].cancelTest();
+                        if (reader != null && !reader.link.syncing && !reader.receivedInput) reader.interrupt();
+                    }
+                }
+                show();
+            }
             if(event instanceof ScanResult) candidate((ScanResult)event);
             if(event instanceof Reader) consume((Reader)event);
             long time = now();
+            for (Reconnect state : reconnect) if (state.expire(time)) show();
             if (event == VIBRATION || time >= nextVibration) updateVibration(time);
         }
     }
