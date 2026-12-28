@@ -1,4 +1,5 @@
 // This file contains the Joy-Con layout shortcut and game input rules.
+// This file contains controller layouts and player order for one or two Joy-Cons.
 package dev.joycon2.driver;
 
 final class Grip {
@@ -11,6 +12,9 @@ final class Grip {
     private boolean leavingTest;
     final boolean gameC;
     boolean sidewaysShoulders;
+    boolean edenNative;
+    int edenPlayers, edenRequest;
+    private boolean requestedPair;
     boolean switchedByShortcut;
     final Shortcuts shortcuts = new Shortcuts();
     int menu;
@@ -34,8 +38,8 @@ final class Grip {
     int registeredPads(int layout, int physical) {
         if (physical == 0 || physical == PAIR) return physical;
         if (layout != BOTH) return 1;
-        // Eden numbers controllers in registration order. Keep a neutral P1 if P2 arrives first.
-        return physical == (1 << playerOne) ? 1 : BOTH;
+        if (physical == BOTH) return BOTH;
+        return physical == (1 << playerOne) ? 1 : 2;
     }
 
     int source(int layout, int pad) {
@@ -51,6 +55,8 @@ final class Grip {
 
     int update(Buttons.Half l, Buttons.Half r, int layout, long time, boolean testing) {
         switchedByShortcut = false;
+        edenRequest = 0;
+        if (!edenNative) requestedPair = false;
         boolean both = l.ready && r.ready;
         int pressed = shortcuts.update(l, r, layout, testing || muted(), gameC, time);
         if (shortcuts.screenshot) pending = 0;
@@ -72,6 +78,26 @@ final class Grip {
             return layout;
         }
         boolean docked = both && l.inGrip(time) && r.inGrip(time);
+        // Ask Eden to change its assignment. The physical ports must stay fixed.
+        if (edenNative) {
+            playerOne = 1;
+            boolean split = edenPlayers == 0x12 || edenPlayers == 0x21;
+            boolean shortcut = both && (gameC ? pressed == BOTH : chat);
+            if (!shortcut) heldSince = -1;
+            if (docked && split && !requestedPair) edenRequest = PAIR;
+            requestedPair = docked && split;
+            if (shortcut && heldSince == -1) heldSince = time;
+            if (shortcut && heldSince >= 0 && time - heldSince >= 3000) {
+                if (split) edenRequest = PAIR;
+                else if (!docked && edenPlayers == 0x11) edenRequest = BOTH;
+                heldSince = -2;
+            }
+            waitRelease = false;
+            swallowMenu = gameC && (shortcut || (swallowMenu && pressed != 0));
+            pending = 0;
+            menu = swallowMenu ? 0 : pressed;
+            return BOTH;
+        }
         if (docked && layout != PAIR) return finish(PAIR);
         if (waitRelease) {
             waitRelease = layout == 1 || layout == 2 ? sides != 0 : (gameC ? pressed != 0 : chat);

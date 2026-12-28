@@ -17,11 +17,13 @@ public final class Setup extends Activity {
     private static final int AQUA=0xff55f5dd, LINE=0xff707070;
     private static final int MATCH=-1, WRAP=-2;
     private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
-    private enum Page { WELCOME, GYRO, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, MOTION, STRENGTH, MOUSE }
+    private enum Page { WELCOME, GYRO, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, RECONNECT, MOTION, STRENGTH, MOUSE }
     private static final int[] STRENGTHS = {25, 50, 75, 100};
     private TextView gyro;
+    private final TextView[] reconnectStatus = new TextView[2];
     private Page motionParent = Page.MOTION;
-    private boolean inSettings;
+    private boolean inSettings, pairingPrompt;
+    private long nextSetupCheck;
     private TextView connectValue;
     private Page page = Page.MENU;
     private final ArrayList<View> options = new ArrayList<>();
@@ -173,7 +175,7 @@ public final class Setup extends Activity {
                     row("Keep the driver running",null,this::openThorSettings);
                     detail("","In Whitelist application, choose ⋮ → Add whitelist. Select Joy-Con 2 Driver and save.");
                 }
-                if (supportsMotion()) motionRow();
+                if (supportsMotion()) setupRow();
                 row("Done",null,this::finishWelcome);
                 break;
             case GYRO:
@@ -191,6 +193,8 @@ public final class Setup extends Activity {
                     if (Bridge.running) open(Page.STOP);
                     else start();
                 });
+                if (supportsMotion()) setupRow();
+                else row("Automatic reconnect",null,() -> open(Page.RECONNECT));
                 cValue = row("C button","",() -> open(Page.C_BUTTON));
                 boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
                 row("Player 1 when sideways", rightFirst ? "Right" : "Left", () -> {
@@ -205,12 +209,28 @@ public final class Setup extends Activity {
                 row("Motion and vibration",null,() -> open(Page.MOTION));
                 row("Mouse",null,() -> open(Page.MOUSE));
                 if (EdenService.supported()) row("Player 1 in Eden",null,() -> open(Page.EDEN));
-                if (getPackageName().endsWith(".debug"))
-                    row("Test reconnect",null,() -> ReconnectSetup.show(this));
+                break;
+            case RECONNECT:
+                title.setText("Automatic reconnect");
+                boolean enabled = prefs.getBoolean("buttonReconnect", true);
+                row("Automatic reconnect", enabled ? "On" : "Off", () -> {
+                    Session session = Bridge.current.get();
+                    if (session != null) session.setButtonReconnect(!enabled);
+                    else prefs.edit().putBoolean("buttonReconnect", !enabled).apply();
+                    open(Page.RECONNECT);
+                });
+                if (enabled) {
+                    reconnectStatus[0] = row("Left Joy-Con", "", () -> ReconnectSetup.select(this, 0));
+                    reconnectStatus[1] = row("Right Joy-Con", "", () -> ReconnectSetup.select(this, 1));
+                    detail("","Connect with SYNC, then select a Joy-Con to test a button. The test disconnects only that Joy-Con.");
+                    detail("","If a button does not work, hold SYNC to connect again.");
+                } else {
+                    detail("","Hold SYNC on each Joy-Con to reconnect. Your saved pairings stay the same.");
+                }
                 break;
             case MOTION:
                 title.setText("Motion and vibration");
-                if (supportsMotion()) motionRow();
+                if (supportsMotion()) setupRow();
                 else detail("Motion","Compatible games can use the right Joy-Con when you play with both as one controller.");
                 boolean vibration = prefs.getBoolean("rumble",true);
                 row("Game vibration",vibration ? "On" : "Off",() -> {
@@ -251,6 +271,12 @@ public final class Setup extends Activity {
                 break;
             case EDEN:
                 title.setText("Player 1 in Eden");
+                boolean nativeGrip = prefs.getBoolean("edenNative", false);
+                row("Nintendo controller screen", nativeGrip ? "On" : "Off", () -> {
+                    prefs.edit().putBoolean("edenNative", !nativeGrip).apply();
+                    open(Page.EDEN);
+                });
+                detail("Test mode", "Requires an Eden build that reports player assignments and a matching controller profile. Other builds keep the normal controls.");
                 detail("","Use the Thor when both Joy-Cons disconnect. In Eden, set Player 1 to Joy-Con 2 P1 first.");
                 detail("After a restart","The driver may briefly switch controller modes. Other apps could then read or simulate gamepad presses until you restart.");
                 detail("","In Accessibility, turn Joy-Con 2 Driver · Peanuts and Eden on or off.");
@@ -266,7 +292,7 @@ public final class Setup extends Activity {
                 title.setText("Connect your Joy-Cons");
                 detail("First time","Turn on Bluetooth. In Settings, turn on the driver and allow Nearby devices.");
                 detail("Connect","Hold the round SYNC button between SL and SR on each Joy-Con. Release when the lights flash.");
-                detail("Next time","Hold SYNC on each Joy-Con. You can leave this screen closed.");
+                detail("Next time","After setting up automatic reconnect, press a button on each Joy-Con. Otherwise hold SYNC. You can leave this screen closed.");
                 break;
             case PLAYERS:
                 title.setText("One or two players");
@@ -351,37 +377,64 @@ public final class Setup extends Activity {
         return EdenService.supported() && "dev.joycon2.driver".equals(getPackageName());
     }
 
-    private void motionRow() {
-        boolean enabled = prefs.getBoolean("peanutsMotion",false);
-        boolean ready = EdenService.connected() && CombinedPad.offlineAvailable();
-        String value = ready ? (enabled ? "On" : "Off") : "Set up";
-        row("Motion controls",value,() -> {
+    private void setupRow() {
+        row("Thor setup",OfflineSetup.installed() ? null : "Set up",() -> {
             motionParent = page;
             open(Page.GYRO);
         });
     }
 
+    private void pairNow() {
+        String[] ids = OfflineSetup.controllers(this);
+        if (ids == null || !OfflineSetup.ready(this) || pairingPrompt) return;
+        pairingPrompt = true;
+        ReconnectSetup.offerPair(this,ids[0],ids[1],ids[2],() -> {
+            pairingPrompt = false;
+            prefs.edit().putBoolean("offerPairAfterSetup",false).apply();
+            if (!isFinishing() && !isDestroyed()) open(page);
+        });
+    }
+
     private void motionSetup() {
-        title.setText("Motion controls");
-        boolean available = CombinedPad.offlineAvailable();
-        boolean enabled = prefs.getBoolean("peanutsMotion",false);
+        title.setText("Thor setup");
+        boolean installed = OfflineSetup.installed();
+        boolean motion = CombinedPad.offlineAvailable();
+        boolean ready = installed && OfflineSetup.ready(this) && OfflineSetup.controllers(this)!=null;
+        if (!installed) {
+            row("Set up reconnect and motion",null,() -> OfflineSetup.confirm(this,true));
+            detail("One-time setup","Connect both Joy-Cons with SYNC. Save the setup file, run it in Thor settings, then restart.");
+            if (!motion) row("Set up motion only",null,() -> OfflineSetup.confirm(this,false));
+            else detail("Motion is already set up","You can keep using it or add automatic reconnect.");
+        } else if (!ready && OfflineSetup.hasPeers()) {
+            detail("Reconnect is not ready","Restart with airplane mode off. If this message stays, restore or remove the setup below and use SYNC.");
+        }
+        if (installed && !OfflineSetup.hasPeers())
+            detail("Motion only","To add automatic reconnect, remove this setup, restart, then set up both features.");
+        if (ready) {
+            boolean reconnect = prefs.getBoolean("buttonReconnect",true);
+            row("Automatic reconnect",reconnect ? "On" : "Off",() -> {
+                Session session = Bridge.current.get();
+                if (session != null) session.setButtonReconnect(!reconnect);
+                else prefs.edit().putBoolean("buttonReconnect",!reconnect).apply();
+                open(Page.GYRO);
+            });
+            detail("",reconnect ? "Press a button on each Joy-Con. If needed, connect both with SYNC and pair them here." :
+                "Hold SYNC to connect. Turning this off keeps your pairings.");
+            row("Pair both Joy-Cons",null,this::pairNow);
+        }
         if (!EdenService.connected()) {
-            detail("Allow game detection","In Accessibility, turn on Joy-Con 2 Driver · Peanuts and Eden. Then come back here.");
+            detail("Motion controls","Allow the driver to detect games in Accessibility. Automatic reconnect works without this permission.");
             row("Open Accessibility",null,() -> openSettings(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-            detail("","This lets the driver detect Peanuts and Banana Native games and switch Player 1 in Eden.");
-        } else if (!available) {
-            detail("One-time setup","The Thor starts motion controls after each restart. This requires administrator access at startup. The helper gives it up before reading your controls.");
-            row("Enable motion controls",null,() -> OfflineSetup.save(this,true));
-            detail("","Only run the file you save here. Skip this step if you already use another startup script.");
-        } else {
+        } else if (motion) {
+            boolean enabled = prefs.getBoolean("peanutsMotion",false);
             row("Motion controls",enabled ? "On" : "Off",() -> {
                 prefs.edit().putBoolean("peanutsMotion",!enabled).apply();
                 open(Page.GYRO);
             });
-            detail("Peanuts and Banana Native","Use the right Joy-Con to aim when playing as a pair. For two players, separate the controllers at Home before starting the game.");
-        }
-        if (available || prefs.getBoolean("motionSetupSaved",false))
-            row("Remove motion setup",null,() -> OfflineSetup.confirmRemoval(this));
+            detail("","Use the right Joy-Con to aim as a pair. Each Joy-Con has its own motion controls when playing sideways.");
+        } else if (installed) detail("Motion is not ready","Restart the Thor after setup.");
+        if (installed || motion || prefs.getBoolean("motionSetupSaved",false))
+            row(OfflineSetup.previous() ? "Restore previous setup" : "Remove setup",null,() -> OfflineSetup.confirmRemoval(this));
         row("Back",null,this::goBack);
     }
 
@@ -472,6 +525,7 @@ public final class Setup extends Activity {
             case C_BUTTON:
             case MOTION:
             case MOUSE:
+            case RECONNECT:
             case EDEN:
             case STOP:
                 open(Page.SETTINGS);
@@ -501,6 +555,21 @@ public final class Setup extends Activity {
             if (session.connected.get(0) != null) sides |= 1;
             if (session.connected.get(1) != null) sides |= 2;
         }
+        if (sides == 3 && visible && !pairingPrompt && hasWindowFocus() &&
+                prefs.getBoolean("offerPairAfterSetup",false) && android.os.SystemClock.elapsedRealtime() >= nextSetupCheck) {
+            nextSetupCheck = android.os.SystemClock.elapsedRealtime()+5000;
+            if (OfflineSetup.ready(this)) offerPair(session);
+        }
+        renderStatus(session,sides);
+    }
+
+    private void offerPair(Session session) {
+        if (session.reconnect[0].verified() && session.reconnect[1].verified())
+            prefs.edit().putBoolean("offerPairAfterSetup",false).apply();
+        else pairNow();
+    }
+
+    private void renderStatus(Session session,int sides) {
         int layout = session == null ? 0 : session.active;
         boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
         picture.update(sides,layout,rightFirst);
@@ -513,13 +582,18 @@ public final class Setup extends Activity {
             help = "Turn on Bluetooth. Select Connect Joy-Cons and allow Nearby devices.";
         }
         if (page == Page.GYRO) {
-            heading = "Motion controls";
-            help = "Motion is optional. You can use the buttons and sticks without it.";
+            heading = "Thor setup";
+            help = "You can use SYNC, buttons and sticks without the extra setup.";
         }
         caption.setText(heading);
         if (!Bridge.battery.isEmpty()) help = Bridge.battery + (help.isEmpty() ? "" : ". " + help);
         hint.setText(help);
         hint.setVisibility(help.isEmpty() ? View.GONE : View.VISIBLE);
+        if (page == Page.RECONNECT && prefs.getBoolean("buttonReconnect", true)) {
+            for (int i=0; i<2; i++) {
+                reconnectStatus[i].setText(ReconnectSetup.detail(session,i));
+            }
+        }
         if (page == Page.SETTINGS) {
             power.setText(Bridge.running ? "On" : "Off");
             cValue.setText(gameC() ? "In games" : "One or two players");

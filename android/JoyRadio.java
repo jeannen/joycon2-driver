@@ -28,6 +28,7 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
     BluetoothGatt gatt;
     BluetoothGattCharacteristic output;
     volatile boolean closed;
+    volatile int disconnectStatus = -1;
     volatile int pressed;
     volatile boolean pairing;
     private volatile boolean repliesEnabled;
@@ -45,6 +46,7 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
     @Override public void onConnectionStateChange(BluetoothGatt g,int status,int state){
         if(state==BluetoothProfile.STATE_CONNECTED && status==0) replies.offer("connected");
         if(state==BluetoothProfile.STATE_DISCONNECTED || status!=0) {
+            if (!closed) disconnectStatus=status;
             closed=true;
             pairingReplies.offer(new byte[0]);
             controlReplies.offer(-1);
@@ -92,9 +94,11 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         String reply=replies.poll(seconds,TimeUnit.SECONDS);
         if(!expected.equals(reply)) throw new IOException(expected+" / "+(reply==null?"timeout":reply));
     }
-    void open(Context ctx) throws Exception {
+    void connect(Context ctx) throws Exception {
         gatt=device.connectGatt(ctx,false,this,BluetoothDevice.TRANSPORT_LE);
-        await(gatt!=null,"connected",7);
+        await(gatt!=null,"connected",syncing ? 7 : 3);
+    }
+    void configure() throws Exception {
         await(gatt.requestMtu(247),"mtu",5);
         await(gatt.discoverServices(),"services",6);
         BluetoothGattService service=gatt.getService(SERVICE);
@@ -179,7 +183,7 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         if (session != Bridge.current.get() || !Setup.visible || closed || pairing || Bridge.stopping ||
             session.connected.get(index) != this) return;
         if (!session.connected.compareAndSet(index,this,null)) return;
-        session.reconnect[index].begin();
+        session.reconnect[index].begin(now());
         gatt.disconnect();
     }
     boolean subscribe(BluetoothGattCharacteristic channel) throws Exception {
@@ -251,7 +255,10 @@ final class JoyRadio extends BluetoothGattCallback implements AutoCloseable {
         }
         return r;
     }
-    @Override public void close(){
+    private boolean released;
+    @Override public synchronized void close(){
+        if (released) return;
+        released=true;
         closed=true;
         if(gatt!=null){
             try{gatt.disconnect();}catch(RuntimeException ignored){}

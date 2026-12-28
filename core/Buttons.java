@@ -1,4 +1,5 @@
 // This file contains button and stick mappings for paired and sideways play.
+// This file contains Joy-Con input mappings for Android gamepads.
 package dev.joycon2.driver;
 
 import java.util.Arrays;
@@ -95,7 +96,7 @@ final class Buttons {
                 current[8]=bit(grip.menu,0);
                 current[9]=bit(grip.menu,1);
             } else {
-                single(mode==1?l:r,mode==1,grip.sidewaysShoulders);
+                single(mode==1?l:r,mode==1,grip.sidewaysShoulders || grip.edenNative);
                 current[9]=bit(grip.menu,mode==1?0:1);
             }
         }

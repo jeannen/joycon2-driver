@@ -1,4 +1,5 @@
 // This file contains offline checks for lights, reconnects and button mappings.
+// This file contains tests for Joy-Con controls and player layouts.
 package dev.joycon2.driver;
 public class Checks {
     public static void main(String[] a){
@@ -170,7 +171,7 @@ public class Checks {
             assert order.motionSide(3,1)==first && order.motionSide(3,2)==1-first;
             assert order.registeredPads(3,0)==0;
             assert order.registeredPads(3,1 << first)==1;
-            assert order.registeredPads(3,1 << (1-first))==3;
+            assert order.registeredPads(3,1 << (1-first))==2;
             assert order.registeredPads(3,3)==3;
             assert order.registeredPads(2,2)==1;
             assert order.registeredPads(1,1)==1;

@@ -1,0 +1,172 @@
+--- a/stack/btm/btm_ble_bgconn.cc
++++ b/stack/btm/btm_ble_bgconn.cc
+@@ -35,6 +35,8 @@
+ #include "device/include/controller.h"
+ #include "hcimsgs.h"
+ #include "l2c_int.h"
++#include "joycon_wake.h"
++#include "osi/include/time.h"
+
+ extern void btm_send_hci_create_connection(
+     uint16_t scan_int, uint16_t scan_win, uint8_t init_filter_policy,
+@@ -448,12 +450,36 @@
+   }
+ #endif
+
++  uint8_t filter_policy = 0x01;
++  RawAddress target = RawAddress::kEmpty;
++  if (joycon_wake().Approved(rem_bd_addr, BLE_ADDR_PUBLIC) ||
++      joycon_wake().Approved(rem_bd_addr, BLE_ADDR_RANDOM)) {
++    const BackgroundConnection* pending = nullptr;
++    for (const auto& entry : background_connections) {
++      const auto& peer = entry.second;
++      if (peer.pending_removal || BTM_IsAclConnectionUp(peer.address, BT_TRANSPORT_LE))
++        continue;
++      if (!peer.in_controller_wl || peer.addr_type != peer.addr_type_in_wl ||
++          !joycon_wake().Approved(peer.address, peer.addr_type)) {
++        pending = nullptr;
++        break;
++      }
++      if (peer.address == rem_bd_addr) pending = &peer;
++    }
++    if (pending && joycon_wake().Take(pending->address, pending->addr_type,
++                                      time_get_os_boottime_us())) {
++      target = pending->address;
++      peer_addr_type = pending->addr_type;
++      own_addr_type = BLE_ADDR_PUBLIC;
++      filter_policy = 0x00;
++    }
++  }
+   btm_send_hci_create_connection(
+       scan_int,                       /* uint16_t scan_int      */
+       scan_win,                       /* uint16_t scan_win      */
+-      0x01,                           /* uint8_t white_list     */
++      filter_policy,                  /* uint8_t white_list     */
+       peer_addr_type,                 /* uint8_t addr_type_peer */
+-      RawAddress::kEmpty,             /* BD_ADDR bda_peer     */
++      target,                         /* BD_ADDR bda_peer     */
+       own_addr_type,                  /* uint8_t addr_type_own */
+       BTM_BLE_CONN_INT_MIN_DEF,       /* uint16_t conn_int_min  */
+       BTM_BLE_CONN_INT_MAX_DEF,       /* uint16_t conn_int_max  */
+--- a/stack/btm/btm_ble_gap.cc
++++ b/stack/btm/btm_ble_gap.cc
+@@ -58,6 +58,7 @@
+
+ #include "advertise_data_parser.h"
+ #include "btm_ble_int.h"
++#include "joycon_wake.h"
+ #include "gatt_int.h"
+ #include "gattdefs.h"
+ #include "l2c_int.h"
+@@ -3393,6 +3394,14 @@
+     return;
+   }
+
++  if (ble_evt_type_is_connectable(evt_type) && original_bda == bda) {
++    uint8_t bytes = 0;
++    const uint8_t* field =
++        AdvertiseDataParser::GetFieldByType(adv_data, 0xff, &bytes);
++    joycon_wake().Observe(bda, addr_type, controller_get_interface()->get_address(),
++                          field, bytes, time_get_os_boottime_us());
++  }
++
+   bool include_rsi = false;
+   uint8_t len;
+   if (AdvertiseDataParser::GetFieldByType(adv_data, BTM_BLE_AD_TYPE_RSI, &len)) {
+@@ -4096,6 +4105,10 @@
+  *
+  ******************************************************************************/
+ void btm_ble_init(void) {
++  const auto* config = stack_config_get_interface()->get_all();
++  joycon_wake().Configure(
++      config ? config_get_string(*config, "JoyCon2", "Left", nullptr) : nullptr,
++      config ? config_get_string(*config, "JoyCon2", "Right", nullptr) : nullptr);
+   tBTM_BLE_CB* p_cb = &btm_cb.ble_ctr_cb;
+   char enc_adv_data_enabled_prop[PROPERTY_VALUE_MAX] = "false";
+   char enc_adv_data_log_enabled_prop[PROPERTY_VALUE_MAX] = "false";
+--- /dev/null
++++ b/stack/btm/joycon_wake.h
+@@ -0,0 +1,83 @@
++#pragma once
++
++#include <cstdint>
++#include <string>
++#include <strings.h>
++
++#include "types/raw_address.h"
++
++// Called from the Bluetooth stack thread. Load private, user-selected identities
++// at Bluetooth startup. Never persist a wake or change the adapter policy.
++class JoyConWake {
++ public:
++  void Configure(const std::string* left, const std::string* right) {
++    slots_[0] = Slot{};
++    slots_[1] = Slot{};
++    if (left) slots_[0].identity = *left;
++    if (right) slots_[1].identity = *right;
++    if (left && right && strcasecmp(left->c_str(), right->c_str()) == 0) {
++      slots_[0] = Slot{};
++      slots_[1] = Slot{};
++    }
++  }
++
++  // The field includes the two-byte Bluetooth company identifier.
++  void Observe(const RawAddress& peer, uint8_t type, const RawAddress* host,
++               const uint8_t* field, size_t size, uint64_t now_us) {
++    if (!field || size < 2 || field[0] != 0x53 || field[1] != 0x05) return;
++    Slot* slot = Find(peer, type);
++    if (!slot) return;
++    slot->armed = false;
++    if (size < 18 || !host || host->IsEmpty() || *host == RawAddress::kAny ||
++        *host == peer) return;
++    const uint8_t* data = field + 2;
++    const uint8_t product = slot == &slots_[0] ? 0x67 : 0x66;
++    if (data[0] != 1 || data[1] != 0 || data[2] != 3 ||
++        data[3] != 0x7e || data[4] != 5 || data[5] != product ||
++        data[6] != 0x20) return;
++    // SYNC has an empty target. A button wake names this adapter, little-endian.
++    for (size_t i = 0; i < 6; ++i) {
++      if (data[10+i] != host->address[5-i]) return;
++    }
++    slot->seen_us = now_us;
++    slot->armed = true;
++  }
++
++  bool Approved(const RawAddress& peer, uint8_t type) {
++    return Find(peer, type) != nullptr;
++  }
++
++  bool Take(const RawAddress& peer, uint8_t type, uint64_t now_us) {
++    Slot* slot = Find(peer, type);
++    if (!slot || !slot->armed) return false;
++    slot->armed = false;
++    return now_us >= slot->seen_us && now_us - slot->seen_us < 3000000;
++  }
++
++ private:
++  struct Slot {
++    std::string identity;
++    uint64_t seen_us = 0;
++    bool armed = false;
++  };
++  Slot slots_[2];
++
++  Slot* Find(const RawAddress& peer, uint8_t type) {
++    if (slots_[0].identity.empty() && slots_[1].identity.empty()) return nullptr;
++    if (peer.IsEmpty() || peer == RawAddress::kAny) return nullptr;
++    if (type != BLE_ADDR_PUBLIC &&
++        (type != BLE_ADDR_RANDOM || (peer.address[0] & 0xc0) != 0xc0)) return nullptr;
++    const std::string identity =
++        (type == BLE_ADDR_PUBLIC ? "public," : "static,") + peer.ToString();
++    for (auto& slot : slots_) {
++      if (slot.identity.size() == identity.size() &&
++          strcasecmp(slot.identity.c_str(), identity.c_str()) == 0) return &slot;
++    }
++    return nullptr;
++  }
++};
++
++inline JoyConWake& joycon_wake() {
++  static JoyConWake policy;
++  return policy;
++}

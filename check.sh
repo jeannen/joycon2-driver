@@ -9,6 +9,7 @@ java -ea -cp "$out" dev.joycon2.driver.Checks
 java -ea -cp "$out" dev.joycon2.driver.PairingChecks
 java -ea -cp "$out" dev.joycon2.driver.ReconnectChecks
 java -ea -cp "$out" dev.joycon2.driver.EdenChecks
+java -ea -cp "$out" dev.joycon2.driver.JoinChecks
 java -ea -cp "$out" dev.joycon2.driver.AccessoryChecks
 java -ea -cp "$out" dev.joycon2.driver.CombinedChecks
 java -ea -cp "$out" dev.joycon2.driver.RumbleChecks
