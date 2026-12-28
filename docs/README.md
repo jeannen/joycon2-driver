@@ -2,12 +2,14 @@
 
 One Android package contains the setup screen, Bluetooth listener and gamepad driver. The [release checklist](technical/release.md) tracks what needs hardware testing.
 
-Only the debug build has **Test reconnect**. It lets you test a button wake or change the saved console. Changing the console can overwrite a previous pairing. You can connect with SYNC without changing the saved console.
+**Settings → Button reconnect** tests one saved Joy-Con at a time. **Change console** replaces the host the controller remembers. It cannot change the local address Android uses to connect. On firmware 377, use SYNC. The [Bluetooth source patch](../patches/qualcomm/) requires firmware integration.
+
+The driver queues simultaneous button wakes. Once the first link connects, the other can start while the driver discovers services. After status 62, the driver allows one early retry on a new advertisement from the same controller. It ignores queued advertisements from before the failure. SYNC is independent of this retry limit. The driver reports success only when it receives input.
 
 - [Bridge.java:51–62](../android/Bridge.java#L51) saves `putBoolean("listen",false)` on Stop. [Listening.java:5](../core/Listening.java#L5) checks `permitted && (fromSetup || (enabled && saved))` before startup.
-- [Session.java:316](../android/Session.java#L316) saves `putString("device"+index,reader.link.device.getAddress())` locally when input is ready.
-- [ReconnectSetup.java:97](../android/ReconnectSetup.java#L97) calls `link.remember(session,value)` after confirmation. [JoyRadio.java:170](../android/JoyRadio.java#L170) saves `putString("host"+index,address)` after the controller acknowledges the exchange. [Session.java:371](../android/Session.java#L371) checks `Protocol.targets(data,host)` on later button wakes if the host is known.
-- [Wake.java:6–7](../core/Wake.java#L6) checks `saved.equals(peer)` for a saved side and `setupVisible && sync` for an empty side. An address match filters nearby controllers. It cannot authenticate the sender.
+- [Session.java:363](../android/Session.java#L363) saves `putString("device"+index,reader.link.device.getAddress())` locally when input is ready.
+- [ReconnectSetup.java:94](../android/ReconnectSetup.java#L94) calls `link.remember(session,value)` after confirmation. [JoyRadio.java:174](../android/JoyRadio.java#L174) saves `putString("host"+index,address)` after the controller acknowledges the exchange. [Session.java:421](../android/Session.java#L421) checks `Protocol.targets(data,host)` on later button wakes if the host is known.
+- [Wake.java:31–32](../core/Wake.java#L31) checks `saved.equals(peer)` for a saved side and `setupVisible && sync` for an empty side. An address match filters nearby controllers. It cannot authenticate the sender.
 - [Pad.java:95](../android/Pad.java#L95) uses `new ProcessBuilder("/system/bin/uinput","-")`. The Thor can register virtual gamepads this way. Access on other Android devices is unverified.
 
 ## Peanuts motion
@@ -16,7 +18,7 @@ Only the debug build has **Test reconnect**. It lets you test a button wake or c
 
 **Connect during play.** Android may announce the same controller twice, first with buttons and then with sensors. Peanuts 0.2.3 [records a failed sensor lookup](https://github.com/igawa6/peanuts-native/blob/v0.2.3-2/app/src/main/java/dev/peanuts/app/PadMotion.java#L54-L65) as `pads.put(deviceId, null)`. The [optional emulator patch](../patches/peanuts/) retries on a device change. It is separate from the driver.
 
-[Session.java](../android/Session.java#L262) checks `window==MotionWindow.GAME && combined.motion` before forwarding samples. The controller profile and library licenses are in [assets](../assets/NOTICE.txt). See the [hardware test results](technical/release.md) for the offline restart test.
+[Session.java](../android/Session.java#L279) checks `window == MotionWindow.GAME && pad.motion` before forwarding samples. The controller profile and library licenses are in [assets](../assets/NOTICE.txt). See the [hardware test results](technical/release.md) for the offline restart test.
 
 ### Motion controls on firmware 377
 

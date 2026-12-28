@@ -29,6 +29,12 @@ The driver remembers one left and one right controller. To replace them, [remove
 
 When Bluetooth is off, the driver waits for you to turn it on. To stop listening, select **Settings → Driver → Turn off**. After a restart or update, the driver resumes if it’s on, Nearby devices is allowed and you’ve saved at least one controller.
 
+### Can I reconnect with A?
+
+On Thor firmware 377, keep using **SYNC**. If your firmware supports button reconnect, open **Settings → Button reconnect** and select a connected Joy-Con. Choose **Test**. When the lights go out, tap **A** on the right Joy-Con or **↑** on the left. Repeat for the other side.
+
+If you see **Button worked**, you can reconnect that Joy-Con with a button while setup is closed. If you see **No input received**, hold **SYNC**. You can turn off **Try saved Joy-Cons** without losing your pairings.
+
 ## Test buttons and sticks
 
 The picture highlights the buttons you press. The button name can differ from the label on your Joy-Con when you hold it sideways.
