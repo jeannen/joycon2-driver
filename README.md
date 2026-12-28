@@ -52,7 +52,9 @@ App updates keep the installed startup task. If a firmware update changes the bu
 
 Open the driver to see a battery for each Joy-Con. Four bars mean the battery is nearly full. A red bar means it’s time to charge. A dash means there’s no reading for that side.
 
-The bars estimate remaining charge from [measured Joy-Con 2 battery voltage](https://github.com/JoeGeC/joycon2android/blob/main/docs/protocol.md#battery). The reading can be high just after charging.
+When you clip both Joy-Cons into the charging grip, the picture shows the grip. A turquoise battery with a lightning bolt means that Joy-Con reports charging. Check each battery separately. You can use the grip with the USB cable unplugged.
+
+The bars estimate remaining charge from [measured Joy-Con 2 battery voltage](https://github.com/JoeGeC/joycon2android/blob/main/docs/protocol.md#battery). The reading can be high just after charging. The [charging indicator](https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md#input-report-0x05) is experimental and may miss some charging states.
 
 ## Test buttons and sticks
 
