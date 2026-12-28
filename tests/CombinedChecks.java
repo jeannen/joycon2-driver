@@ -4,7 +4,33 @@ package dev.joycon2.driver;
 import java.util.Arrays;
 
 final class CombinedChecks {
+    private static void checkGyroTester() {
+        GyroSample left = new GyroSample(), right = new GyroSample();
+        int[] sample = new int[3];
+        byte[] frame = new byte[64];
+        left.record(frame,0);
+        assert !left.read(0,sample);
+        frame[42] = 1;
+        left.record(frame,5);
+        assert left.read(10,sample) && left.speed(10).equals("0°/s");
+        frame[42] = 0;
+        frame[44] = 2;
+        frame[55] = -2;
+        frame[57] = 6;
+        frame[59] = -128;
+        right.record(frame,10);
+        assert right.read(20,sample) && Arrays.equals(sample,new int[]{-36,107,-2292});
+        assert right.speed(20).equals("2292°/s");
+        assert left.read(20,sample) && Arrays.equals(sample,new int[3]);
+        right.clear();
+        assert !right.read(30,sample);
+        frame[44] = 0;
+        left.record(frame,450);
+        assert !left.read(506,sample) && left.speed(506).equals("—");
+    }
+
     public static void main(String[] args) {
+        checkGyroTester();
         checkStartup();
         checkTwoPlayers();
         String app="dev.nxnative.android.peanuts", home="com.iisulauncher";
@@ -39,6 +65,10 @@ final class CombinedChecks {
         assert game.changed(0,"com.android.launcher3","Launcher",home)==MotionWindow.OTHER;
         assert game.changed(0,home,"Home",home)==ready;
         assert game.changed(0,app,"dev.nxnative.android.MainActivity",home)==ready;
+        for (String name : new String[]{eden,eden+".relWithDebInfo"}) {
+            assert MotionWindow.EDEN.changed(0,name,"org.yuzu.yuzu_emu.ui.main.MainActivity",home)==ready;
+            assert MotionWindow.EDEN.changed(1,name,"org.yuzu.yuzu_emu.ui.main.MainActivity",home)==MotionWindow.EDEN;
+        }
         assert ready.changed(0,eden,"Eden",home)==MotionWindow.EDEN;
         assert ready.changed(0,banana,"dev.nxnative.android.GameActivity",home)==game;
         assert game.changed(0,banana,"dev.nxnative.android.MainActivity",home)==ready;

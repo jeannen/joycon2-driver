@@ -46,10 +46,11 @@ final class Session implements AutoCloseable {
         if (session != null) session.events.offer(VIBRATION);
     }
 
-    volatile int leftSpeed, rightSpeed;
+    final GyroSample[] gyro = {new GyroSample(), new GyroSample()};
     final Reader[] readers=new Reader[2];
     final android.content.SharedPreferences prefs;
-    int selected,outputs;
+    int selected = Grip.PAIR, outputs;
+    volatile int firstSide;
     volatile int active;
     volatile boolean physicalInput;
     Grip grip;
@@ -63,8 +64,7 @@ final class Session implements AutoCloseable {
         scanner=ctx.getSystemService(BluetoothManager.class).getAdapter().getBluetoothLeScanner();
         prefs=ctx.getSharedPreferences("pad",0);
         grip = new Grip(prefs.getBoolean("gameC", false));
-        grip.playerOne = sidewaysPlayerOne(prefs);
-        selected=prefs.getInt("layout",4);
+        firstSide = grip.playerOne = sidewaysPlayerOne(prefs);
     }
 
     boolean buttonReconnect() {
@@ -236,8 +236,10 @@ final class Session implements AutoCloseable {
         boolean nativeMode = window == MotionWindow.EDEN && prefs.getBoolean("edenNative", false)
             && (grip.edenNative || players != EdenPlayers.UNAVAILABLE) && !Setup.testing;
         boolean inGame = window == MotionWindow.GAME && !Setup.testing;
+        int ready=(l.ready?1:0)|(r.ready?2:0);
+        selected = join.layout(selected, ready, window);
         if ((grip.edenNative && !nativeMode) || (join.active() && !inGame))
-            selected = prefs.getInt("layout", Grip.PAIR);
+            selected = Grip.PAIR;
         grip.edenNative = nativeMode;
         grip.edenPlayers = players;
         grip.playerOne = sidewaysPlayerOne(prefs);
@@ -255,24 +257,14 @@ final class Session implements AutoCloseable {
         if (choice == Grip.BOTH && join.first >= 0) grip.playerOne = join.first;
         if (choice == Grip.PAIR && selected != choice && l.inGrip(time) && r.inGrip(time))
             log("Charging grip detected on both sides");
-        if (choice != selected) {
-            selected = choice;
-            if (!nativeMode && !join.active()) prefs.edit().putInt("layout", choice).apply();
-        }
-        int ready=(l.ready?1:0)|(r.ready?2:0);
+        selected = choice;
+        firstSide = grip.playerOne;
         if (physicalInput != (ready != 0)) {
             physicalInput = ready != 0;
             EdenService.driverChanged();
         }
         updateMouse(index,frame,time);
-        if (frame != null && Setup.testing) {
-            int speed = 0;
-            for (int offset=54; offset<=58; offset+=2)
-                speed = Math.max(speed, Math.abs((short)word(frame,offset)));
-            int degrees = Math.round(speed * 0.07f);
-            if (index == 0) leftSpeed = degrees;
-            else rightSpeed = degrees;
-        }
+        if (frame != null && Setup.testing) gyro[index].record(frame,time);
         if (ready != 0 && pads[0] == null) {
             pads[0] = new Pad(0);
             pads[0].awaitDevice();
@@ -425,8 +417,7 @@ final class Session implements AutoCloseable {
             readers[index]=null;
             retryAt[index]=now()+(reader.link.syncing?1500:100);
             halves[index]=new Buttons.Half();
-            if (index == 0) leftSpeed = 0;
-            else rightSpeed = 0;
+            gyro[index].clear();
             route(index,null);
             show();
             if(!reader.link.syncing && !reader.receivedInput && buttonReconnect()) {

@@ -34,12 +34,16 @@ final class Motion {
         return true;
     }
 
+    // Gyro full scale is 40 rad/s.
+    static double degrees(int raw) {
+        return Math.toDegrees(raw*40.0/32767);
+    }
+
     static String events(byte[] frame, int micros) {
         StringBuilder out = new StringBuilder(90);
         for (int i=0; i<6; i++) {
             int raw = (short)Protocol.word(frame,48+2*i);
-            // Gyro full scale is 40 rad/s. Keep millidegrees/s for integer uinput resolution.
-            int value = i < 3 ? raw : (int)Math.round(Math.toDegrees(raw*40.0/32767)*1000);
+            int value = i < 3 ? raw : (int)Math.round(degrees(raw)*1000);
             out.append("3,").append(i).append(',').append(value).append(',');
         }
         return out.append("4,5,").append(micros).append(',').toString();

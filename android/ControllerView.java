@@ -5,7 +5,7 @@ import android.graphics.*;
 import android.view.View;
 
 final class ControllerView extends View {
-    private static final int BLUE = 0xff59ceff, ORANGE = 0xffff754e;
+    static final int BLUE = 0xff59ceff, ORANGE = 0xffff754e;
     private static final int INK = 0xff141416, LABEL = 0xfff4f4f4;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shell = new Path();

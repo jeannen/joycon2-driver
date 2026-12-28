@@ -18,7 +18,9 @@ public final class Setup extends Activity {
     private static final int AQUA=0xff55f5dd, LINE=0xff707070;
     private static final int MATCH=-1, WRAP=-2;
     private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
-    private enum Page { WELCOME, BACKGROUND, GYRO, FILE, SIDEWAYS, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, RECONNECT, MOTION, STRENGTH, MOUSE }
+    private enum Page { WELCOME, BACKGROUND, GYRO, FILE, SIDEWAYS, MENU, TEST, GYRO_TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, RECONNECT, MOTION, STRENGTH, MOUSE }
+    private final GyroView[] meters = new GyroView[2];
+    private boolean disconnected;
     private static final int[] STRENGTHS = {25, 50, 75, 100};
     private TextView gyro;
     private final TextView[] reconnectStatus = new TextView[2];
@@ -123,7 +125,6 @@ public final class Setup extends Activity {
         WindowInsetsController bars = window.getInsetsController();
         bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         bars.hide(WindowInsets.Type.systemBars());
-        if (!Bridge.running) cursor[Page.MENU.ordinal()] = 1;
         boolean welcome = prefs.getBoolean("welcome",!prefs.contains("listen"));
         if (welcome) prefs.edit().putBoolean("welcome",true).apply();
         open(welcome ? Page.WELCOME : Page.MENU);
@@ -184,7 +185,7 @@ public final class Setup extends Activity {
         backDown = -1;
         lastHat = 0;
         page = next;
-        testing = visible && page == Page.TEST;
+        testing = visible && (page == Page.TEST || page == Page.GYRO_TEST);
         options.clear();
         tips.clear();
         focusHelp = null;
@@ -221,7 +222,14 @@ public final class Setup extends Activity {
                 break;
             case MENU:
                 title.setText("Controllers");
-                row("Test buttons and sticks",null,() -> open(Page.TEST));
+                disconnected = connectedSides(Bridge.current.get()) == 0;
+                if (disconnected) {
+                    connectValue = row("Connect Joy-Cons","",this::connect);
+                    if (supportsMotion()) setupRow();
+                } else {
+                    row("Test buttons and sticks",null,() -> open(Page.TEST));
+                    row("Test gyro",null,() -> open(Page.GYRO_TEST));
+                }
                 row("Settings",null,() -> open(Page.SETTINGS));
                 row("Help",null,() -> open(Page.HELP));
                 break;
@@ -339,9 +347,9 @@ public final class Setup extends Activity {
                 break;
             case PLAYERS:
                 title.setText("One or two players");
-                detail("Play separately","Remove both Joy-Cons from the grip. Hold "+playerShortcut()+" for 3 seconds. Use SL and SR as shoulder buttons.");
+                detail("Play separately","Take both Joy-Cons out of the grip. Hold "+playerShortcut()+" for 3 seconds. Use SL and SR as shoulder buttons.");
                 detail("Use both as one controller","Hold "+playerShortcut()+" again for 3 seconds or attach both Joy-Cons to the grip.");
-                detail("Check the lights","Light 1 on both means one controller. Lights 1 and 2 mean two players. Choose Player 1 in Settings → Sideways controls.");
+                detail("Next time you play","After both Joy-Cons disconnect, they start together as Player 1. To choose who goes first in two-player mode, go to Settings → Sideways controls.");
                 break;
             case SHORTCUTS:
                 title.setText("Button shortcuts");
@@ -366,13 +374,22 @@ public final class Setup extends Activity {
                     goBack();
                 });
                 break;
+            case GYRO_TEST:
+                title.setText("Test gyro");
+                divider(list,LINE);
+                for (int side = 0; side < meters.length; side++) {
+                    meters[side] = new GyroView(this,side);
+                    list.addView(meters[side],MATCH,px(148));
+                    divider(list,LINE);
+                }
+                break;
             case TEST:
                 title.setText("Test buttons and sticks");
                 backLabel.setText("Hold to go back");
                 Bridge.shortcut = null;
                 key = detail("Buttons","Press a button");
                 stick = detail("Sticks","Move a stick");
-                gyro = detail("Motion","Tilt either Joy-Con.");
+                gyro = detail("Gyro","Tilt either Joy-Con.");
                 key.setTextColor(AQUA);
                 stick.setTextColor(AQUA);
                 detail("","You can test HOME and Capture here. Hold B for 3 seconds to go back.");
@@ -699,12 +716,24 @@ public final class Setup extends Activity {
     //                              DRIVER STATUS
     // =============================================================================
 
-    private void render() {
-        Session session = Bridge.current.get();
+    private int connectedSides(Session session) {
         int sides = 0;
         if (session != null) {
             if (session.connected.get(0) != null) sides |= 1;
             if (session.connected.get(1) != null) sides |= 2;
+        }
+        return sides;
+    }
+
+    private void render() {
+        Session session = Bridge.current.get();
+        int sides = connectedSides(session);
+        if (page == Page.MENU && disconnected != (sides == 0)) {
+            // Keep Settings or Help selected when the list of tests changes.
+            if (selected < options.size() - 2) selected = 0;
+            else if (!supportsMotion()) selected += disconnected ? 1 : -1;
+            open(Page.MENU);
+            return;
         }
         if (sides == 3 && visible && !pairingPrompt && hasWindowFocus() &&
                 prefs.getBoolean("offerPairAfterSetup",false) && android.os.SystemClock.elapsedRealtime() >= nextSetupCheck) {
@@ -722,19 +751,25 @@ public final class Setup extends Activity {
 
     private void renderStatus(Session session,int sides) {
         int layout = session == null ? 0 : session.active;
-        boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
+        boolean rightFirst = session == null || session.firstSide == 1;
         picture.update(sides,layout,rightFirst);
         String heading = Bridge.heading;
         String help = Bridge.hint;
         String state = sides == 3 ? "Both connected" : sides == 1 ? "Left connected" :
             sides == 2 ? "Right connected" : Bridge.running ? "No Joy-Cons connected" : "Joy-Cons disabled";
-        status.setText(Bridge.battery.isEmpty() ? state : Bridge.battery);
+        status.setText(sides == 0 || Bridge.battery.isEmpty() ? state : Bridge.battery);
         status.setTextColor(sides == 0 ? GREY : AQUA);
         boolean welcome = page == Page.WELCOME && selected == 0;
         boolean showGuide = welcome && Bridge.running && session != null && sides != 3;
-        picture.showSync(page == Page.CONNECT ? 3 : showGuide ? 3 ^ sides : 0);
+        boolean waiting = page == Page.MENU && disconnected && selected == 0;
+        picture.showSync(page == Page.CONNECT || (waiting && help.contains("SYNC")) ? 3 : showGuide ? 3 ^ sides : 0);
         guideSides = sides;
-        if (welcome && !Bridge.running && heading.equals("Joy-Cons disabled")) {
+        if (page == Page.MENU && disconnected)
+            connectValue.setText(!Bridge.running ? "Enable" : "Bluetooth is off".equals(heading) ? "Bluetooth" : "Help");
+        if (waiting && !Bridge.running) {
+            heading = "Joy-Cons disabled";
+            help = "Select Connect Joy-Cons. Allow Nearby devices if Android asks.";
+        } else if (welcome && !Bridge.running && heading.equals("Joy-Cons disabled")) {
             heading = "Before you start";
             help = "Turn on Bluetooth. Select Connect Joy-Cons, then allow Nearby devices.";
         } else if (showGuide) {
@@ -746,6 +781,9 @@ public final class Setup extends Activity {
         } else if (page == Page.CONNECT) {
             heading = "Find SYNC";
             help = "Look between SL and SR on the inside edge of each Joy-Con.";
+        } else if (page == Page.GYRO_TEST) {
+            heading = sides == 0 ? "No Joy-Cons connected" : "Tilt one Joy-Con at a time";
+            help = sides == 0 ? Bridge.hint : "Watch its bars move as you turn it. Hold it still and the bars should return to the center.";
         } else if (page == Page.TEST) {
             heading = sides == 0 ? "No Joy-Cons connected" : "Test your controls";
             help = sides == 0 ? Bridge.hint : "Press a button or move a stick. Watch the picture above.";
@@ -780,8 +818,9 @@ public final class Setup extends Activity {
         if (page == Page.WELCOME)
             connectValue.setText(sides == 3 ? "Test" : "Bluetooth is off".equals(Bridge.heading) ? "Bluetooth" : Bridge.running ? "Help" : "Start");
         if (page == Page.TEST) {
-            String left = (sides & 1) == 0 ? "—" : session.leftSpeed+"°/s";
-            String right = (sides & 2) == 0 ? "—" : session.rightSpeed+"°/s";
+            long now = JoyRadio.now();
+            String left = (sides & 1) == 0 ? "—" : session.gyro[0].speed(now);
+            String right = (sides & 2) == 0 ? "—" : session.gyro[1].speed(now);
             gyro.setText("Left  "+left+"     Right  "+right);
         }
         if (page == Page.TEST && Bridge.shortcut != null) {
@@ -811,6 +850,12 @@ public final class Setup extends Activity {
             int l = left == null ? 0 : left.pressed;
             int r = right == null ? 0 : right.pressed;
             picture.showButtons(l,r);
+            if (page == Page.GYRO_TEST) {
+                long now = JoyRadio.now();
+                for (int side=0; side<meters.length; side++)
+                    meters[side].update(session != null && session.connected.get(side) != null,
+                            session == null ? null : session.gyro[side],now);
+            }
             if (page == Page.TEST) {
                 long now = JoyRadio.now();
                 exitHold.update(RIGHT_B,(r & 4) != 0,now);
@@ -830,7 +875,7 @@ public final class Setup extends Activity {
             open(page == Page.FILE && !OfflineSetup.pending(this) ? Page.GYRO : page);
         }
         visible = true;
-        testing = page == Page.TEST;
+        testing = page == Page.TEST || page == Page.GYRO_TEST;
         refresh.run();
         preview.run();
     }
@@ -978,8 +1023,9 @@ public final class Setup extends Activity {
             picture.moveStick(1,rx,ry);
             stick.setText(axes("Left",x,y)+"\n"+axes("Right",rx,ry));
         } else {
-            int side = prefs.getInt("layout",4);
-            boolean left = side == 1 || (side == Grip.BOTH && source.equals("P1") == (Session.sidewaysPlayerOne(prefs) == 0));
+            Session session = Bridge.current.get();
+            if (session == null) return true;
+            boolean left = session.active == 1 || (session.active == Grip.BOTH && source.equals("P1") == (session.firstSide == 0));
             picture.moveStick(left ? 0 : 1,left ? -y : y,left ? x : -x);
             stick.setText(axes(source,x,y));
         }

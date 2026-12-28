@@ -2,7 +2,28 @@
 package dev.joycon2.driver;
 
 public final class JoinChecks {
+    private static void checkSessionLayout() {
+        for (int side : new int[]{1,2}) {
+            JoinOrder join = new JoinOrder();
+            assert join.layout(Grip.PAIR,side,MotionWindow.READY) == Grip.PAIR;
+            assert join.layout(side,3,MotionWindow.READY) == Grip.PAIR;
+            assert join.layout(Grip.BOTH,3,MotionWindow.READY) == Grip.BOTH;
+            assert join.layout(Grip.BOTH,side,MotionWindow.GAME) == Grip.BOTH;
+            assert join.layout(Grip.BOTH,3,MotionWindow.GAME) == Grip.BOTH;
+            assert join.layout(Grip.BOTH,0,MotionWindow.GAME) == Grip.PAIR;
+            assert join.layout(Grip.BOTH,0,MotionWindow.OTHER) == Grip.PAIR;
+            assert join.layout(side,0,MotionWindow.READY) == Grip.PAIR;
+            for (MotionWindow game : new MotionWindow[]{MotionWindow.EDEN,MotionWindow.GAME}) {
+                assert join.layout(Grip.BOTH,3,game) == Grip.BOTH;
+                assert join.layout(Grip.BOTH,3,MotionWindow.OTHER) == Grip.BOTH;
+                assert join.layout(Grip.BOTH,3,MotionWindow.READY) == Grip.PAIR;
+                assert join.layout(Grip.BOTH,3,MotionWindow.READY) == Grip.BOTH;
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        checkSessionLayout();
         for (int snapshot = -1; snapshot <= 256; snapshot++) {
             int left = EdenPlayers.slot(snapshot, 0);
             int right = EdenPlayers.slot(snapshot, 1);
