@@ -52,6 +52,7 @@ final class Session implements AutoCloseable {
     final android.content.SharedPreferences prefs;
     int selected = Grip.PAIR, outputs;
     volatile int firstSide;
+    volatile int gripSides;
     volatile int active;
     volatile boolean physicalInput;
     Grip grip;
@@ -331,17 +332,21 @@ final class Session implements AutoCloseable {
             byte[] sample = enabled && index==side && frame!=null && word(frame,42)+word(frame,44)!=0 ? frame : null;
             pad.send(source,l,r,grip,sample,enabled,time);
         }
+        int attachedSides = 0;
         for (Reader reader : readers) {
             if (reader == null || reader.ended || !halves[reader.index].ready) continue;
             boolean waiting = selected == Grip.PAIR && active == 0;
             int slot = nativeMode ? EdenPlayers.slot(players, reader.index) : grip.player(selected, reader.index);
             if (waiting || (nativeMode && (!l.ready || !r.ready))) slot = 0;
             reader.link.updateLight(slot, time);
-            reader.link.updateGrip(halves[reader.index].inGrip(time), time);
+            boolean attached = halves[reader.index].inGrip(time);
+            if (attached) attachedSides |= 1 << reader.index;
+            reader.link.updateGrip(attached,time);
             boolean streaming = (requested & (1 << reader.index)) != 0;
             reader.link.updateMotion(streaming || Setup.testing,time);
             reader.link.idle.streaming = streaming || Setup.visible || grip.muted();
         }
+        if (gripSides != attachedSides) gripSides = attachedSides;
         if (pads[0] != null) {
             Shortcuts keys = grip.shortcuts;
             pads[0].send(keys.events(l, r, active == Grip.PAIR, grip.muted()));

@@ -10,12 +10,16 @@ final class ControllerView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shell = new Path();
     private final Path home = new Path();
+    private final Path handle = new Path();
+    private final LinearGradient gripFinish = new LinearGradient(0,-89,0,89,
+        0xff424247,0xff27272b,Shader.TileMode.CLAMP);
     private final LinearGradient finish = new LinearGradient(0,0,64,180,
         0xff56565a, 0xff39393d, Shader.TileMode.CLAMP);
     private static final int PRESSED = 0xff55f5dd;
     private int leftButtons, rightButtons, sync;
     private int connected = -1, layout;
     private boolean rightFirst;
+    private boolean grip;
     private final float[] axes = new float[4];
 
     ControllerView(Context context) {
@@ -37,6 +41,11 @@ final class ControllerView extends View {
         home.lineTo(-3.5f, 4);
         home.lineTo(-3.5f, 0);
         home.close();
+        // The smoked handles flare out behind the lower half of each Joy-Con.
+        handle.moveTo(-83,-33);
+        handle.cubicTo(-95,-34,-100,-12,-105,11);
+        handle.cubicTo(-110,35,-116,67,-106,79);
+        handle.cubicTo(-99,88,-84,87,-75,75);
     }
 
     // =============================================================================
@@ -49,6 +58,12 @@ final class ControllerView extends View {
         layout = mode;
         rightFirst = firstRight;
         java.util.Arrays.fill(axes, 0);
+        invalidate();
+    }
+
+    void showGrip(boolean attached) {
+        if (grip == attached) return;
+        grip = attached;
         invalidate();
     }
 
@@ -85,6 +100,8 @@ final class ControllerView extends View {
             canvas.drawText("SYNC",-46,78,paint);
             if ((sync & 1) != 0) marker(canvas,-95,-67);
             if ((sync & 2) != 0) marker(canvas,3,-25);
+        } else if (grip) {
+            chargingGrip(canvas);
         } else if (layout == Grip.BOTH) {
             sideways(canvas, rightFirst, -47, 1);
             sideways(canvas, !rightFirst, 47, 2);
@@ -95,6 +112,61 @@ final class ControllerView extends View {
             half(canvas, false);
             canvas.translate(106, 0);
             half(canvas, true);
+        }
+    }
+
+    private void chargingGrip(Canvas c) {
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        for (int i=0;i<2;i++) {
+            c.save();
+            if (i==1) c.scale(-1,1);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xff515156);
+            c.drawPath(handle,paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(13);
+            paint.setColor(INK);
+            c.drawPath(handle,paint);
+            paint.setStrokeWidth(11);
+            paint.setColor(0xff97979d);
+            c.drawPath(handle,paint);
+            paint.setStrokeWidth(9);
+            paint.setColor(0xff505056);
+            c.drawPath(handle,paint);
+            paint.setStrokeWidth(5);
+            paint.setColor(0xff39393e);
+            c.drawPath(handle,paint);
+            c.restore();
+        }
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(INK);
+        c.drawRoundRect(-38,-90,38,90,2,2,paint);
+        paint.setShader(gripFinish);
+        c.drawRoundRect(-35,-89,35,88,1,1,paint);
+        paint.setShader(null);
+        paint.setColor(0xff78787d);
+        c.drawRect(-34,-89,34,-87,paint);
+        gripLights(c,false,-33);
+        gripLights(c,true,30);
+        c.scale(.89f,1);
+        c.translate(-104,-92);
+        half(c,false);
+        c.translate(140,0);
+        half(c,true);
+    }
+
+    private int light(boolean right) {
+        if (layout == 0 || (connected & (right ? 2 : 1)) == 0) return -1;
+        return layout == Grip.BOTH && right != rightFirst ? 1 : 0;
+    }
+
+    private void gripLights(Canvas c, boolean right, int x) {
+        int lit = light(right);
+        for (int i=0; i<4; i++) {
+            int y = -10 + i*6;
+            paint.setColor(i == lit ? 0xffa8ff73 : 0xff606066);
+            c.drawRoundRect(x,y,x+3,y+3,.6f,.6f,paint);
         }
     }
 
@@ -122,6 +194,24 @@ final class ControllerView extends View {
     //                             CONTROLLER DETAILS
     // =============================================================================
 
+    private void rail(Canvas c, boolean right, int buttons, int accent) {
+        paint.setColor(INK);
+        c.drawRoundRect(60, 10, 68, 174, 2, 2, paint);
+        paint.setColor(accent);
+        c.drawRoundRect(61, 12, 67, 172, 2, 2, paint);
+        paint.setColor((buttons & (right ? 16 : 32)) != 0 ? PRESSED : INK);
+        c.drawRoundRect(63, 36, 67, 56, 1, 1, paint);
+        paint.setColor((buttons & (right ? 32 : 16)) != 0 ? PRESSED : INK);
+        c.drawRoundRect(63, 128, 67, 148, 1, 1, paint);
+        paint.setColor(INK);
+        c.drawCircle(64.5f, 74, 2.4f, paint);
+        int lit = light(right);
+        for (int i = 0; i < 4; i++) {
+            paint.setColor(i == lit ? 0xffa8ff73 : INK);
+            c.drawCircle(65, 84 + i * 5, 1.45f, paint);
+        }
+    }
+
     private void half(Canvas c, boolean right) {
         boolean live = (connected & (right ? 2 : 1)) != 0;
         int buttons = right ? rightButtons : leftButtons;
@@ -132,22 +222,7 @@ final class ControllerView extends View {
             c.translate(68, 0);
             c.scale(-1, 1);
         }
-        paint.setColor(INK);
-        c.drawRoundRect(60, 10, 68, 174, 2, 2, paint);
-        paint.setColor(accent);
-        c.drawRoundRect(61, 12, 67, 172, 2, 2, paint);
-        paint.setColor(INK);
-        paint.setColor((buttons & (right ? 16 : 32)) != 0 ? PRESSED : INK);
-        c.drawRoundRect(63, 36, 67, 56, 1, 1, paint);
-        paint.setColor((buttons & (right ? 32 : 16)) != 0 ? PRESSED : INK);
-        c.drawRoundRect(63, 128, 67, 148, 1, 1, paint);
-        paint.setColor(INK);
-        c.drawCircle(64.5f, 74, 2.4f, paint);
-        for (int i = 0; i < 4; i++) {
-            boolean second = layout == Grip.BOTH && right != rightFirst;
-            paint.setColor(live && i == (second ? 1 : 0) ? 0xffa8ff73 : INK);
-            c.drawCircle(65, 84 + i * 5, 1.45f, paint);
-        }
+        if (!grip) rail(c,right,buttons,accent);
         paint.setColor((buttons & 64) != 0 ? PRESSED : INK);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(5);
@@ -207,7 +282,7 @@ final class ControllerView extends View {
         int x = right ? 83 : -15;
         c.save();
         c.translate(x,y);
-        if (layout >= 1 && layout <= Grip.BOTH) {
+        if (!grip && layout >= 1 && layout <= Grip.BOTH) {
             c.rotate(right ? -90 : 90);
             c.translate(0,10);
         }

@@ -86,7 +86,7 @@ public final class Setup extends Activity {
         title = text("",23,WHITE);
         top.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
         batteries = new Batteries();
-        top.addView(batteries,px(222),px(34));
+        top.addView(batteries,px(242),px(34));
         status = text("",15,GREY);
         top.addView(status);
         top.setPadding(0,0,px(15),0);
@@ -767,6 +767,9 @@ public final class Setup extends Activity {
     private void renderStatus(Session session,int sides) {
         int layout = session == null ? 0 : session.active;
         boolean rightFirst = session == null || session.firstSide == 1;
+        int attached = session == null ? 0 : session.gripSides & sides;
+        boolean showGrip = page == Page.MENU || page == Page.TEST || page == Page.GYRO_TEST;
+        picture.showGrip(showGrip && attached == 3);
         if (page == Page.SIDEWAYS) picture.update(3,Grip.BOTH,Session.sidewaysPlayerOne(prefs) == 1);
         else picture.update(sides,layout,rightFirst);
         String heading = Bridge.heading;
@@ -810,6 +813,9 @@ public final class Setup extends Activity {
             heading = (mouseSide == 0 ? "Left" : "Right") + " Joy-Con";
             String shoulder = mouseSide == 0 ? "L" : "R";
             help = shoulder + " clicks. Z" + shoulder + " right-clicks. Use the stick to scroll or middle-click. Lift the Joy-Con to go back.";
+        } else if (page == Page.TEST && attached == 3) {
+            heading = "Charging grip attached";
+            help = "Press GL or GR on the back of the grip. To test the mouse, remove one Joy-Con.";
         } else if (page == Page.TEST) {
             heading = sides == 0 ? "No Joy-Cons connected" : "Test your controls";
             help = sides == 0 ? Bridge.hint : mouseTest == null ? "To test the mouse, turn it on in Settings → Mouse." :
@@ -827,6 +833,8 @@ public final class Setup extends Activity {
         } else if (!welcome && page != Page.MENU && page != Page.RECONNECT) {
             heading = sides == 0 ? "" : layout == Grip.PAIR ? "Player 1" : layout == Grip.BOTH ? "Two players" : state;
             help = "";
+        } else if (page == Page.MENU && attached == 3 && help.isEmpty()) {
+            help = "Charging grip attached";
         } else if (page == Page.MENU && sides == 3 && help.isEmpty() && (layout == Grip.PAIR || layout == Grip.BOTH)) {
             help = "Hold "+playerShortcut()+" for 3 seconds to "+(layout == Grip.PAIR ? "play separately." : "use both as one controller.");
         }
@@ -904,38 +912,56 @@ public final class Setup extends Activity {
 
     private final class Batteries extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path bolt = new Path();
         private int left, right;
+        private boolean leftCharging, rightCharging;
 
-        Batteries() { super(Setup.this); }
+        Batteries() {
+            super(Setup.this);
+            bolt.moveTo(0,-9);
+            bolt.lineTo(-5,1);
+            bolt.lineTo(-1,1);
+            bolt.lineTo(-3,10);
+            bolt.lineTo(6,-2);
+            bolt.lineTo(1,-2);
+            bolt.lineTo(5,-9);
+            bolt.close();
+        }
 
         private int bars(JoyRadio radio) {
             return radio == null ? 0 : radio.idle.batteryBars;
         }
 
-        private String label(int level) {
+        private String label(int level, boolean charging) {
             if (level == 0) return "unavailable";
-            return level < 0 ? "low" : level + " of 4 bars";
+            return (level < 0 ? "low" : level + " of 4 bars") + (charging ? ", charging" : "");
         }
 
         void update(Session session) {
-            int l = bars(session.connected.get(0));
-            int r = bars(session.connected.get(1));
-            if (l == left && r == right) return;
+            JoyRadio leftRadio = session.connected.get(0);
+            JoyRadio rightRadio = session.connected.get(1);
+            int l = bars(leftRadio);
+            int r = bars(rightRadio);
+            boolean chargeLeft = leftRadio != null && leftRadio.idle.charging;
+            boolean chargeRight = rightRadio != null && rightRadio.idle.charging;
+            if (l == left && r == right && chargeLeft == leftCharging && chargeRight == rightCharging) return;
             left = l;
             right = r;
-            setContentDescription("Left battery " + label(l) + ", right battery " + label(r));
+            leftCharging = chargeLeft;
+            rightCharging = chargeRight;
+            setContentDescription("Left battery " + label(l,chargeLeft) + ", right battery " + label(r,chargeRight));
             invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            canvas.scale(getWidth()/222f,getHeight()/34f);
-            drawBattery(canvas,"Left",41,left);
-            drawBattery(canvas,"Right",145,right);
+            canvas.scale(getWidth()/242f,getHeight()/34f);
+            drawBattery(canvas,"Left",41,left,leftCharging);
+            drawBattery(canvas,"Right",155,right,rightCharging);
             paint.setColor(LINE);
-            canvas.drawRect(201,7,202,27,paint);
+            canvas.drawRect(221,7,222,27,paint);
         }
 
-        private void drawBattery(Canvas canvas,String name,int start,int level) {
+        private void drawBattery(Canvas canvas,String name,int start,int level,boolean charging) {
             paint.setTextAlign(Paint.Align.RIGHT);
             paint.setTextSize(15);
             paint.setColor(level == 0 ? GREY : WHITE);
@@ -944,8 +970,14 @@ public final class Setup extends Activity {
                 canvas.drawText("—",start+23,22,paint);
                 return;
             }
-            int color = level < 0 ? 0xffff745e : WHITE;
+            int color = charging ? AQUA : level < 0 ? 0xffff745e : WHITE;
             paint.setColor(color);
+            if (charging) {
+                canvas.save();
+                canvas.translate(start+46,17);
+                canvas.drawPath(bolt,paint);
+                canvas.restore();
+            }
             canvas.drawRoundRect(start,9,start+34,25,3,3,paint);
             canvas.drawRoundRect(start+35,14,start+38,20,1,1,paint);
             paint.setColor(BG);

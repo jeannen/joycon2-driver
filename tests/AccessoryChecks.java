@@ -108,6 +108,18 @@ public class AccessoryChecks {
         assert right.batteryBars == 4;
         for (int i=3; i<200; i++) right.deliver(frame,false,i);
         assert right.batteryBars == -1;
+        IdleReports left = new IdleReports();
+        put(frame,31,3345);
+        frame[33] = 0x34;
+        left.deliver(frame,true,1);
+        assert left.charging && !right.charging;
+        for (int status : new int[]{0x20,0x34,0,0x34,0xff}) {
+            frame[33] = (byte)status;
+            left.deliver(frame,true,2);
+            assert left.charging == (status == 0x34);
+            assert left.batteryBars == 3;
+        }
+        System.out.println("OK: independent charging, full, unplugged and unknown reports");
         System.out.println("OK: per-controller battery estimates, unknown voltage and transient dips");
     }
 

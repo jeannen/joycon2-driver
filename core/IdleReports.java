@@ -9,12 +9,18 @@ final class IdleReports {
     volatile boolean streaming;
     private float voltage;
     volatile int batteryBars;
+    volatile boolean charging;
 
     // Approximate quarters from the Thor discharge measurements in
     // https://github.com/JoeGeC/joycon2android/blob/main/docs/protocol.md#battery
     // A negative level means low. Zero means there is no valid reading yet.
-    private void battery(int mv) {
-        if (mv <= 2000 || mv > 4400) return;
+    private void battery(int mv, int status) {
+        boolean valid = mv > 2000 && mv <= 4400;
+        // Report 0x05, offset 0x21. Only show the steady charging value.
+        // https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md
+        boolean active = valid && status == 0x34;
+        if (charging != active) charging = active;
+        if (!valid) return;
         if (voltage == 0) voltage = mv;
         voltage += (mv-voltage)/64;
         int bars;
@@ -30,7 +36,7 @@ final class IdleReports {
 
     boolean deliver(byte[] frame, boolean left, long now) {
         int mv = Protocol.word(frame,31);
-        battery(mv);
+        battery(mv,frame[33]);
         int origin = center;
         if (origin == 0) return true;
         sample.cx = origin & 65535;
