@@ -48,6 +48,12 @@ When Bluetooth is off, the driver waits for you to turn it on. To stop listening
 
 App updates keep the installed startup task. If a firmware update changes the build, the task stops loading the helpers. Use SYNC until your firmware is supported.
 
+## Check the batteries
+
+Open the driver to see a battery for each Joy-Con. Four bars mean the battery is nearly full. A red bar means it’s time to charge. A dash means there’s no reading for that side.
+
+The bars estimate remaining charge from [measured Joy-Con 2 battery voltage](https://github.com/JoeGeC/joycon2android/blob/main/docs/protocol.md#battery). The reading can be high just after charging.
+
 ## Test buttons and sticks
 
 The picture highlights the buttons you press. The button name can differ from the label on your Joy-Con when you hold it sideways.
@@ -73,11 +79,11 @@ With both Joy-Cons connected and out of the grip, **hold C for three seconds** t
 | One controller | Light 1 | Light 1 |
 | Two controllers by default | Light 2 | Light 1 |
 
-Select **Settings → Sideways controls → Player 1** to swap players. The driver remembers your choice.
+Select **Settings → One Joy-Con per player → Default Player 1** to swap players. The driver remembers your choice. Some games let you choose the order when you join.
 
 Attach both Joy-Cons to the charging grip to use them as one controller. If you set **Settings → C button → Use in games**, hold **− and +** together for three seconds instead of C.
 
-When you hold a Joy-Con sideways, use **SL** and **SR**. By default, the driver ignores L, ZL, R and ZR in games. If a game needs those buttons, turn on **Settings → Sideways controls → L, ZL, R and ZR**. This setting leaves paired controls and mouse clicks unchanged.
+When you hold a Joy-Con sideways, use **SL** and **SR**. By default, the driver ignores L, ZL, R and ZR to prevent accidental presses. If a game needs those buttons, turn on **Settings → One Joy-Con per player → Allow L, ZL, R and ZR**. This setting leaves paired controls and mouse clicks unchanged.
 
 HOME opens the Android home screen. Capture goes back. When playing as one gamepad, hold Capture and tap + for a screenshot. GL and GR send Button 1 and Button 2 on a separate input device. Some games may ignore them.
 
@@ -134,6 +140,8 @@ Hold **C** for three seconds to combine the controllers. Eden may still list Pla
 Accessibility lets the driver read on-screen controls and use Quick Settings. After a restart it may cycle Controller style back to Standard. Other apps could then read or simulate gamepad input until the next restart. Turn the Accessibility service off to disable both this feature and Peanuts motion.
 
 ## Mouse
+
+Open **Test buttons and sticks**. Take a Joy-Con out of the grip and slide it on a table with **SL** and **SR** facing down. A cursor appears inside the test area. Click and scroll to see the controls light up. Lift the Joy-Con to return to the button test. If the cursor doesn’t appear, check **Settings → Mouse → Use as a mouse**.
 
 Rest either Joy-Con on a table with SL and SR facing down. Slide it to move the Android pointer. L or R clicks, ZL or ZR right-clicks, and the stick scrolls. Press the stick for a middle click. Lift the controller to use the same buttons in a game again. Android uses one pointer at a time. You can turn off automatic mouse control in **Settings → Mouse**.
 
