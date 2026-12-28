@@ -9,6 +9,8 @@ public class AccessoryChecks {
     }
 
     public static void main(String[] args) {
+        mouseTest();
+        batteryLevels();
         for (boolean left : new boolean[]{true,false}) idle(left);
         byte[] report = new byte[63];
         Buttons.Half l = new Buttons.Half(), r = new Buttons.Half();
@@ -86,6 +88,76 @@ public class AccessoryChecks {
         for (int i=9; i<20; i++) assert p.sample(report,r,false,i).isEmpty();
         assert !p.active;
         System.out.println("OK: surface, wrap, button suppression, lift, scroll and skin rejection");
+    }
+
+    private static void batteryLevels() {
+        byte[] frame = new byte[63];
+        int[] mv = {0,2000,3000,3135,3212,3345,3592,65535};
+        int[] expected = {0,0,-1,1,2,3,4,0};
+        for (int i=0; i<mv.length; i++) {
+            IdleReports reports = new IdleReports();
+            put(frame,31,mv[i]);
+            reports.deliver(frame,true,1);
+            assert reports.batteryBars == expected[i];
+        }
+        IdleReports right = new IdleReports();
+        put(frame,31,3592);
+        right.deliver(frame,false,1);
+        put(frame,31,3000);
+        right.deliver(frame,false,2);
+        assert right.batteryBars == 4;
+        for (int i=3; i<200; i++) right.deliver(frame,false,i);
+        assert right.batteryBars == -1;
+        System.out.println("OK: per-controller battery estimates, unknown voltage and transient dips");
+    }
+
+    private static void mouseTest() {
+        Pointer.Test test = new Pointer.Test();
+        byte[] frame = new byte[63];
+        Buttons.Half half = new Buttons.Half();
+        half.ready = true;
+        for (int side : new int[]{0,1}) {
+            int other = 1-side;
+            for (int i=0; i<3; i++) {
+                put(frame,16,10*i);
+                put(frame,18,50-5*i);
+                test.sample(side,frame,half,1000+i);
+            }
+            assert test.side(1003) == side;
+            assert test.x > 0 && test.y < 0;
+            test.sample(other,null,half,1004);
+            assert test.side(1004) == side;
+            half.face = 64;
+            test.sample(side,frame,half,1005);
+            assert test.buttons == 1;
+            half.face = 128;
+            test.sample(side,frame,half,1006);
+            assert test.buttons == 2;
+            half.face = 0;
+            half.aux = side==0 ? 8 : 4;
+            half.y = -1200;
+            test.sample(side,frame,half,1007);
+            assert test.buttons == 4 && test.scroll == 1;
+            half.aux = 0;
+            half.y = 1200;
+            test.sample(side,frame,half,1080);
+            test.sample(side,frame,half,1150);
+            assert test.buttons == 0 && test.scroll == -1;
+            assert test.side(1500) == -1;
+            half.y = 0;
+            frame[20] = (byte)255;
+            test.sample(side,frame,half,1151);
+            assert test.side(1151) == -1;
+            frame[20] = 0;
+        }
+        for (int i=0; i<3; i++) {
+            put(frame,16,40*i);
+            test.sample(1,frame,half,2000+i);
+        }
+        assert test.side(2003) == 1;
+        test.sample(1,null,half,2004);
+        assert test.side(2004) == -1;
+        System.out.println("OK: mouse test on either side, ownership, clicks, scroll, lift and disconnect");
     }
 
     private static void idle(boolean left) {

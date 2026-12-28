@@ -3,6 +3,9 @@ package dev.joycon2.driver;
 
 import android.app.Activity;
 import android.content.*;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -14,6 +17,9 @@ import java.util.Locale;
 public final class Setup extends Activity {
     static volatile boolean visible;
     static volatile boolean testing;
+    static volatile Pointer.Test mouseTest;
+    private MouseArea mouseArea;
+    private int mouseSide = -1;
     private static final int BG=0xff2d2d2d, WHITE=0xfffafafa, GREY=0xffc7c7c7;
     private static final int AQUA=0xff55f5dd, LINE=0xff707070;
     private static final int MATCH=-1, WRAP=-2;
@@ -39,6 +45,7 @@ public final class Setup extends Activity {
     private boolean requestingPermission;
     private float unit;
     private ControllerView picture;
+    private Batteries batteries;
     private LinearLayout list;
     private ScrollView scroll;
     private TextView title, status, caption, hint, backLabel, power, cValue, key, stick, move;
@@ -78,6 +85,8 @@ public final class Setup extends Activity {
         top.addView(icon,px(55),px(55));
         title = text("",23,WHITE);
         top.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
+        batteries = new Batteries();
+        top.addView(batteries,px(222),px(34));
         status = text("",15,GREY);
         top.addView(status);
         top.setPadding(0,0,px(15),0);
@@ -185,7 +194,8 @@ public final class Setup extends Activity {
         backDown = -1;
         lastHat = 0;
         page = next;
-        testing = visible && (page == Page.TEST || page == Page.GYRO_TEST);
+        updateTesting();
+        mouseSide = -1;
         options.clear();
         tips.clear();
         focusHelp = null;
@@ -244,8 +254,8 @@ public final class Setup extends Activity {
                     "Test whether a button can wake each Joy-Con and connect it to this device.");
                 cValue = row("C button","",() -> open(Page.C_BUTTON),
                     "Choose whether C changes the number of players or works as a button in games.");
-                row("Sideways controls",null,() -> open(Page.SIDEWAYS),
-                    "Choose who plays first and which shoulder buttons work when you play sideways.");
+                row("One Joy-Con per player",null,() -> open(Page.SIDEWAYS),
+                    "Choose who gets Player 1 and which buttons work when you hold a Joy-Con sideways.");
                 row(supportsMotion() ? "Vibration" : "Motion and vibration",null,() -> open(Page.MOTION),
                     "Change how the Joy-Cons vibrate or try a short pulse.");
                 row("Mouse",null,() -> open(Page.MOUSE),
@@ -254,17 +264,19 @@ public final class Setup extends Activity {
                     "Use the Thor’s controls in Eden when both Joy-Cons disconnect.");
                 break;
             case SIDEWAYS:
-                title.setText("Sideways controls");
+                title.setText("One Joy-Con per player");
                 boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
-                row("Player 1", rightFirst ? "Right Joy-Con" : "Left Joy-Con", () -> {
+                row("Default Player 1", rightFirst ? "Right Joy-Con" : "Left Joy-Con", () -> {
                     prefs.edit().putInt("sidewaysPlayerOne", rightFirst ? 0 : 1).apply();
                     open(Page.SIDEWAYS);
-                },"Choose which Joy-Con controls Player 1 when you play separately.");
+                },"Press A to swap players. Some games let you choose the order when you join.");
                 boolean shoulders = prefs.getBoolean("sidewaysShoulders", false);
-                row("L, ZL, R and ZR", shoulders ? "On" : "Off", () -> {
+                row("Allow L, ZL, R and ZR", shoulders ? "On" : "Off", () -> {
                     prefs.edit().putBoolean("sidewaysShoulders", !shoulders).apply();
                     open(Page.SIDEWAYS);
-                },"Leave these off to avoid accidental presses. SL and SR always work.");
+                },"Turn this on if a game needs the extra buttons. SL and SR always work.");
+                detail("Hold each Joy-Con sideways","Use SL and SR on top. Leave the other shoulder buttons off to avoid pressing them by mistake.");
+                detail("Playing with both as one?","These settings don’t apply. All four shoulder buttons work.");
                 break;
             case RECONNECT:
                 title.setText("Automatic reconnect");
@@ -349,7 +361,7 @@ public final class Setup extends Activity {
                 title.setText("One or two players");
                 detail("Play separately","Take both Joy-Cons out of the grip. Hold "+playerShortcut()+" for 3 seconds. Use SL and SR as shoulder buttons.");
                 detail("Use both as one controller","Hold "+playerShortcut()+" again for 3 seconds or attach both Joy-Cons to the grip.");
-                detail("Next time you play","After both Joy-Cons disconnect, they start together as Player 1. To choose who goes first in two-player mode, go to Settings → Sideways controls.");
+                detail("Next time you play","After both Joy-Cons disconnect, they start together as Player 1. To choose who goes first, go to Settings → One Joy-Con per player.");
                 break;
             case SHORTCUTS:
                 title.setText("Button shortcuts");
@@ -393,6 +405,9 @@ public final class Setup extends Activity {
                 key.setTextColor(AQUA);
                 stick.setTextColor(AQUA);
                 detail("","You can test HOME and Capture here. Hold B for 3 seconds to go back.");
+                mouseArea = new MouseArea();
+                mouseArea.setVisibility(View.GONE);
+                list.addView(mouseArea,MATCH,px(297));
                 progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
                 progress.setMax(TesterHold.DURATION);
                 progress.setProgressTintList(android.content.res.ColorStateList.valueOf(AQUA));
@@ -752,12 +767,16 @@ public final class Setup extends Activity {
     private void renderStatus(Session session,int sides) {
         int layout = session == null ? 0 : session.active;
         boolean rightFirst = session == null || session.firstSide == 1;
-        picture.update(sides,layout,rightFirst);
+        if (page == Page.SIDEWAYS) picture.update(3,Grip.BOTH,Session.sidewaysPlayerOne(prefs) == 1);
+        else picture.update(sides,layout,rightFirst);
         String heading = Bridge.heading;
         String help = Bridge.hint;
         String state = sides == 3 ? "Both connected" : sides == 1 ? "Left connected" :
             sides == 2 ? "Right connected" : Bridge.running ? "No Joy-Cons connected" : "Joy-Cons disabled";
-        status.setText(sides == 0 || Bridge.battery.isEmpty() ? state : Bridge.battery);
+        boolean showBatteries = page == Page.MENU && sides != 0;
+        batteries.setVisibility(showBatteries ? View.VISIBLE : View.GONE);
+        if (showBatteries) batteries.update(session);
+        status.setText(showBatteries || sides == 0 || Bridge.battery.isEmpty() ? state : Bridge.battery);
         status.setTextColor(sides == 0 ? GREY : AQUA);
         boolean welcome = page == Page.WELCOME && selected == 0;
         boolean showGuide = welcome && Bridge.running && session != null && sides != 3;
@@ -784,9 +803,17 @@ public final class Setup extends Activity {
         } else if (page == Page.GYRO_TEST) {
             heading = sides == 0 ? "No Joy-Cons connected" : "Tilt one Joy-Con at a time";
             help = sides == 0 ? Bridge.hint : "Watch its bars move as you turn it. Hold it still and the bars should return to the center.";
+        } else if (page == Page.SIDEWAYS) {
+            heading = "Player order preview";
+            help = focusHelp;
+        } else if (page == Page.TEST && mouseSide >= 0) {
+            heading = (mouseSide == 0 ? "Left" : "Right") + " Joy-Con";
+            String shoulder = mouseSide == 0 ? "L" : "R";
+            help = shoulder + " clicks. Z" + shoulder + " right-clicks. Use the stick to scroll or middle-click. Lift the Joy-Con to go back.";
         } else if (page == Page.TEST) {
             heading = sides == 0 ? "No Joy-Cons connected" : "Test your controls";
-            help = sides == 0 ? Bridge.hint : "Press a button or move a stick. Watch the picture above.";
+            help = sides == 0 ? Bridge.hint : mouseTest == null ? "To test the mouse, turn it on in Settings → Mouse." :
+                "To test the mouse, slide one Joy-Con on a table with SL and SR facing down.";
         } else if (page == Page.SETTINGS && selected == 0) {
             heading = "Enable Joy-Cons";
             help = Bridge.running ? "Turn this off to disconnect your Joy-Cons and stop looking for them."
@@ -858,6 +885,7 @@ public final class Setup extends Activity {
             }
             if (page == Page.TEST) {
                 long now = JoyRadio.now();
+                updateMouseTest(now);
                 exitHold.update(RIGHT_B,(r & 4) != 0,now);
                 int elapsed = exitHold.elapsed(now);
                 progress.setProgress(elapsed);
@@ -868,6 +896,150 @@ public final class Setup extends Activity {
         }
     };
 
+    private void updateTesting() {
+        testing = visible && (page == Page.TEST || page == Page.GYRO_TEST);
+        boolean mouse = visible && page == Page.TEST && prefs.getBoolean("autoMouse",true);
+        mouseTest = mouse ? new Pointer.Test() : null;
+    }
+
+    private final class Batteries extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int left, right;
+
+        Batteries() { super(Setup.this); }
+
+        private int bars(JoyRadio radio) {
+            return radio == null ? 0 : radio.idle.batteryBars;
+        }
+
+        private String label(int level) {
+            if (level == 0) return "unavailable";
+            return level < 0 ? "low" : level + " of 4 bars";
+        }
+
+        void update(Session session) {
+            int l = bars(session.connected.get(0));
+            int r = bars(session.connected.get(1));
+            if (l == left && r == right) return;
+            left = l;
+            right = r;
+            setContentDescription("Left battery " + label(l) + ", right battery " + label(r));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.scale(getWidth()/222f,getHeight()/34f);
+            drawBattery(canvas,"Left",41,left);
+            drawBattery(canvas,"Right",145,right);
+            paint.setColor(LINE);
+            canvas.drawRect(201,7,202,27,paint);
+        }
+
+        private void drawBattery(Canvas canvas,String name,int start,int level) {
+            paint.setTextAlign(Paint.Align.RIGHT);
+            paint.setTextSize(15);
+            paint.setColor(level == 0 ? GREY : WHITE);
+            canvas.drawText(name,start-9,22,paint);
+            if (level == 0) {
+                canvas.drawText("—",start+23,22,paint);
+                return;
+            }
+            int color = level < 0 ? 0xffff745e : WHITE;
+            paint.setColor(color);
+            canvas.drawRoundRect(start,9,start+34,25,3,3,paint);
+            canvas.drawRoundRect(start+35,14,start+38,20,1,1,paint);
+            paint.setColor(BG);
+            canvas.drawRoundRect(start+1.5f,10.5f,start+32.5f,23.5f,2,2,paint);
+            for (int i=0; i<4; i++) {
+                paint.setColor(i < Math.abs(level) ? color : 0xff505050);
+                canvas.drawRect(start+4+7*i,13,start+9+7*i,21,paint);
+            }
+        }
+    }
+
+    private final class MouseArea extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path cursor = new Path();
+        private int x, y, buttons, wheel;
+
+        MouseArea() {
+            super(Setup.this);
+            cursor.moveTo(0,0);
+            cursor.lineTo(0,21);
+            cursor.lineTo(6,16);
+            cursor.lineTo(11,26);
+            cursor.lineTo(15,24);
+            cursor.lineTo(10,14);
+            cursor.lineTo(18,14);
+            cursor.close();
+        }
+
+        void update(Pointer.Test test,long now) {
+            int lit = test.buttons;
+            for (int i=0; i<3; i++) if (now < test.clickUntil[i]) lit |= 1<<i;
+            int scrolling = now < test.scrollUntil ? test.scroll : 0;
+            if (x == test.x && y == test.y && buttons == lit && wheel == scrolling) return;
+            x = test.x;
+            y = test.y;
+            buttons = lit;
+            wheel = scrolling;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.scale(getWidth()/408f,getHeight()/297f);
+            paint.setColor(0xff222222);
+            canvas.drawRoundRect(0,3,408,220,5,5,paint);
+            paint.setColor(0xff555555);
+            for (int i=24;i<408;i+=24)
+                for (int j=16;j<220;j+=24) canvas.drawCircle(i,j,1.1f,paint);
+            canvas.save();
+            canvas.translate(204+x,98+y);
+            paint.setColor(0xff171717);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3);
+            canvas.drawPath(cursor,paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(buttons == 0 ? WHITE : AQUA);
+            canvas.drawPath(cursor,paint);
+            canvas.restore();
+            paint.setTextSize(15);
+            paint.setTextAlign(Paint.Align.CENTER);
+            indicator(canvas,0,"Click",(buttons & 1) != 0);
+            indicator(canvas,1,"Middle click",(buttons & 4) != 0);
+            indicator(canvas,2,"Right click",(buttons & 2) != 0);
+            indicator(canvas,3,wheel == 0 ? "Scroll" : wheel > 0 ? "Scroll ↑" : "Scroll ↓",wheel != 0);
+        }
+
+        private void indicator(Canvas canvas,int column,String label,boolean active) {
+            int start = column*104;
+            paint.setColor(active ? AQUA : 0xff444444);
+            canvas.drawRoundRect(start,237,start+96,278,5,5,paint);
+            paint.setColor(active ? BG : WHITE);
+            canvas.drawText(label,start+48,263,paint);
+        }
+    }
+
+    private void updateMouseTest(long now) {
+        Pointer.Test test = mouseTest;
+        int side = -1;
+        if (test != null) {
+            synchronized (test) {
+                side = test.side(now);
+                if (side >= 0) mouseArea.update(test,now);
+            }
+        }
+        if (side == mouseSide) return;
+        mouseSide = side;
+        boolean active = side >= 0;
+        title.setText(active ? "Test mouse" : "Test buttons and sticks");
+        int rows = list.indexOfChild(mouseArea);
+        for (int i=0; i<rows; i++) list.getChildAt(i).setVisibility(active ? View.GONE : View.VISIBLE);
+        mouseArea.setVisibility(active ? View.VISIBLE : View.GONE);
+        scroll.scrollTo(0,0);
+        render();
+    }
+
     @Override protected void onResume(){
         super.onResume();
         if (inSettings) {
@@ -875,13 +1047,13 @@ public final class Setup extends Activity {
             open(page == Page.FILE && !OfflineSetup.pending(this) ? Page.GYRO : page);
         }
         visible = true;
-        testing = page == Page.TEST || page == Page.GYRO_TEST;
+        updateTesting();
         refresh.run();
         preview.run();
     }
     @Override protected void onPause(){
-        testing = false;
         visible = false;
+        updateTesting();
         title.removeCallbacks(refresh);
         picture.removeCallbacks(preview);
         exitHold.reset();
