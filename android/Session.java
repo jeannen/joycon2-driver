@@ -35,6 +35,7 @@ final class Session implements AutoCloseable {
     private final MotionStartup startup = motionLink.startup;
     private boolean motionEnabled, interactive;
     private int mouseOwner = -1;
+    private long mouseRetryAt;
     volatile long testUntil;
     private static final int SWITCH_PULSE_MS = 120;
     private long switchPulseUntil;
@@ -149,6 +150,12 @@ final class Session implements AutoCloseable {
         }
     }
     private void updateMouse(int index, byte[] frame, long time) {
+        Pointer.Test test = Setup.mouseTest;
+        if (test != null) {
+            if (mouse != null || mouseOwner >= 0) closeMouse();
+            test.sample(index,frame,halves[index],time);
+            return;
+        }
         if (grip.edenNative || (EdenService.motionWindow == MotionWindow.EDEN && grip.muted())) {
             // Eden can still receive an event for a mouse that Android has just removed.
             // Release any held clicks and leave the device registered until we exit.
@@ -162,7 +169,7 @@ final class Session implements AutoCloseable {
             mouseOwner = -1;
             return;
         }
-        if (Setup.testing || grip.muted() || !prefs.getBoolean("autoMouse",true)) {
+        if (Setup.testing || grip.muted() || time < mouseRetryAt || !prefs.getBoolean("autoMouse",true)) {
             closeMouse();
             return;
         }
@@ -178,6 +185,10 @@ final class Session implements AutoCloseable {
             if (pointer.active && mouse == null) {
                 mouse = Pad.mouse();
                 mouse.awaitDevice();
+                if (Setup.testing) {
+                    closeMouse();
+                    return;
+                }
             }
             if (mouse != null) mouse.send(events);
             mouseOwner = pointer.active ? index : -1;
@@ -185,7 +196,8 @@ final class Session implements AutoCloseable {
             if (!halves[0].ready && !halves[1].ready) closeMouse();
         } catch (Exception e) {
             log("Mouse unavailable: " + e);
-            prefs.edit().putBoolean("autoMouse",false).apply();
+            // Android can take time to register the mouse. Leave the user's setting intact.
+            mouseRetryAt = now() + 5000;
             closeMouse();
         }
     }

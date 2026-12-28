@@ -3,6 +3,7 @@ package dev.joycon2.driver;
 // Only use the optical sensor after several consecutive reports on a surface.
 final class Pointer {
     private int previousX, previousY, samples, down, travel;
+    private int moveX, moveY, wheel;
     private long last, scrollAt;
     private boolean armed;
     boolean active;
@@ -48,12 +49,61 @@ final class Pointer {
         }
         if (pressed == 0) armed = true;
         String events = buttons(armed ? pressed : 0);
-        if (dx != 0 && Math.abs(dx) < 512) events += "2,0," + dx + ",";
-        if (dy != 0 && Math.abs(dy) < 512) events += "2,1," + dy + ",";
+        moveX = Math.abs(dx) < 512 ? dx : 0;
+        moveY = Math.abs(dy) < 512 ? dy : 0;
+        if (moveX != 0) events += "2,0," + moveX + ",";
+        if (moveY != 0) events += "2,1," + moveY + ",";
+        wheel = 0;
         if (Math.abs(half.y) > 750 && now >= scrollAt) {
-            events += "2,8," + (half.y < 0 ? 1 : -1) + ",";
+            wheel = half.y < 0 ? 1 : -1;
+            events += "2,8," + wheel + ",";
             scrollAt = now + 130;
         }
         return events;
+    }
+
+    // Keep test clicks local. The driver and the display read the same sample under this lock.
+    static final class Test {
+        private final Pointer[] pointers = {new Pointer(), new Pointer()};
+        private int owner = -1;
+        int x, y, buttons, scroll;
+        long scrollUntil;
+        final long[] clickUntil = new long[3];
+
+        int side(long now) {
+            return owner >= 0 && now - pointers[owner].last <= 200 ? owner : -1;
+        }
+
+        synchronized void sample(int index, byte[] frame, Buttons.Half half, long now) {
+            if (owner >= 0 && side(now) < 0) {
+                pointers[owner].release();
+                owner = -1;
+            }
+            Pointer pointer = pointers[index];
+            if (owner >= 0 && owner != index) {
+                pointer.release();
+                return;
+            }
+            if (frame == null || !half.ready || half.inGrip(now)) pointer.release();
+            else pointer.sample(frame,half,index == 0,now);
+            if (!pointer.active) {
+                owner = -1;
+                return;
+            }
+            if (owner != index) {
+                x = y = scroll = 0;
+                java.util.Arrays.fill(clickUntil,0);
+                owner = index;
+            }
+            x = Math.max(-180,Math.min(180,x + pointer.moveX));
+            y = Math.max(-84,Math.min(84,y + pointer.moveY));
+            buttons = pointer.down;
+            for (int i=0; i<3; i++)
+                if ((buttons & (1<<i)) != 0) clickUntil[i] = now + 160;
+            if (pointer.wheel != 0) {
+                scroll = pointer.wheel;
+                scrollUntil = now + 260;
+            }
+        }
     }
 }

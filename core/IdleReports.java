@@ -7,10 +7,30 @@ final class IdleReports {
     private boolean attached;
     private volatile int center;
     volatile boolean streaming;
+    private float voltage;
+    volatile int batteryBars;
+
+    // Approximate quarters from the Thor discharge measurements in
+    // https://github.com/JoeGeC/joycon2android/blob/main/docs/protocol.md#battery
+    // A negative level means low. Zero means there is no valid reading yet.
+    private void battery(int mv) {
+        if (mv <= 2000 || mv > 4400) return;
+        if (voltage == 0) voltage = mv;
+        voltage += (mv-voltage)/64;
+        int bars;
+        if (voltage < 3135) bars = -1;
+        else if (voltage < 3195) bars = 1;
+        else if (voltage < 3279) bars = 2;
+        else if (voltage < 3463) bars = 3;
+        else bars = 4;
+        if (bars != batteryBars) batteryBars = bars;
+    }
 
     void calibrated(int x, int y) { center = x | (y << 16); }
 
     boolean deliver(byte[] frame, boolean left, long now) {
+        int mv = Protocol.word(frame,31);
+        battery(mv);
         int origin = center;
         if (origin == 0) return true;
         sample.cx = origin & 65535;
@@ -21,7 +41,6 @@ final class IdleReports {
         boolean grip = sample.attached();
         boolean changed = grip != attached;
         attached = grip;
-        int mv = Protocol.word(frame,31);
         if (streaming || changed || sample.pressed() != 0 || sample.x != 0 || sample.y != 0
                 || (!grip && Pointer.onSurface(frame,true)) || (mv > 2000 && mv < 3135)) {
             busyUntil = now + 2000;
