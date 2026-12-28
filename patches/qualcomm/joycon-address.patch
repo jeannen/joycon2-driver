@@ -1,0 +1,59 @@
+--- a/stack/btm/btm_ble_bgconn.cc
++++ b/stack/btm/btm_ble_bgconn.cc
+@@ -28,6 +28,8 @@
+
+ #include <base/logging.h>
+ #include <unordered_map>
++#include <cstring>
++#include "btif/include/btif_config.h"
+
+ #include "bt_types.h"
+ #include "btm_int.h"
+@@ -448,12 +450,45 @@
+   }
+ #endif
+
++  // Select one explicitly approved pending peer. Leave mixed queues alone.
++  uint8_t filter_policy = 0x01;
++  RawAddress target = RawAddress::kEmpty;
++  uint8_t saved[14] = {};
++  size_t length = sizeof(saved);
++  if (btif_config_get_bin("Adapter", "JoyConPublicPeers", saved, &length) &&
++      (length == 7 || length == 14)) {
++    const BackgroundConnection* pending = nullptr;
++    for (const auto& entry : background_connections) {
++      const auto& peer = entry.second;
++      if (peer.pending_removal || BTM_IsAclConnectionUp(peer.address, BT_TRANSPORT_LE))
++        continue;
++      bool approved = false;
++      for (size_t pos = 0; pos < length; pos += 7) {
++        if (saved[pos] == peer.addr_type &&
++            std::memcmp(saved + pos + 1, peer.address.address, 6) == 0)
++          approved = true;
++      }
++      if (!approved || peer.address.IsEmpty() || peer.address == RawAddress::kAny ||
++          !peer.in_controller_wl || peer.addr_type != peer.addr_type_in_wl ||
++          (peer.addr_type != BLE_ADDR_PUBLIC && peer.addr_type != BLE_ADDR_RANDOM)) {
++        pending = nullptr;
++        break;
++      }
++      if (peer.address == rem_bd_addr) pending = &peer;
++    }
++    if (pending) {
++      target = pending->address;
++      peer_addr_type = pending->addr_type;
++      own_addr_type = BLE_ADDR_PUBLIC;
++      filter_policy = 0x00;
++    }
++  }
+   btm_send_hci_create_connection(
+       scan_int,                       /* uint16_t scan_int      */
+       scan_win,                       /* uint16_t scan_win      */
+-      0x01,                           /* uint8_t white_list     */
++      filter_policy,                  /* uint8_t white_list     */
+       peer_addr_type,                 /* uint8_t addr_type_peer */
+-      RawAddress::kEmpty,             /* BD_ADDR bda_peer     */
++      target,                         /* BD_ADDR bda_peer     */
+       own_addr_type,                  /* uint8_t addr_type_own */
+       BTM_BLE_CONN_INT_MIN_DEF,       /* uint16_t conn_int_min  */
+       BTM_BLE_CONN_INT_MAX_DEF,       /* uint16_t conn_int_max  */
