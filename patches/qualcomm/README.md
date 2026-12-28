@@ -1,25 +1,34 @@
-# Button reconnect on a Qualcomm Bluetooth stack
+# Reconnect a Joy-Con 2 with a button
 
-This is a proposed firmware change. The Android APK cannot install it. Stock Thor firmware 377 still needs SYNC.
+This is Bluetooth firmware source for a private build. It cannot be installed through Obtainium. The driver APK on stock Thor firmware 377 still needs SYNC.
 
-In the [earlier Thor test](../../docs/technical/release.md#simultaneous-button-test-on-firmware-377) both controllers sent input when an external helper temporarily changed the Thor's Bluetooth address policy. That test used different code. It did not test this patch.
+The [previous Thor test](../../docs/technical/release.md#simultaneous-button-test-on-firmware-377) used a temporary administrator helper. It verified input with the public address. It did not exercise this patch.
 
-## What the patch changes
+## Behavior
 
-[Android 13 connectGatt](https://developer.android.com/reference/android/bluetooth/BluetoothDevice#connectGatt(android.content.Context,%20boolean,%20android.bluetooth.BluetoothGattCallback,%20int)) has no local address argument. In the [reference stack](https://github.com/AOSPA/android_vendor_qcom_opensource_commonsys_system_bt/blob/abb5a8a315630bedbe4d3b1605d7e0170b62f235/stack/btm/btm_ble_bgconn.cc#L404-L465), one Bluetooth connection request normally covers a list of devices and uses one local address type.
+1. At Bluetooth startup the stack reads the approved left and right controller addresses from its existing configuration. Without approval it uses the original address policy.
+2. A connectable Joy-Con 2 advertisement must match the approved controller, side and address type. Its target must match this adapter's public address. A SYNC advertisement has an empty target and cancels a pending wake for that side.
+3. Each matching advertisement gives that side three seconds to start one direct connection with the public address. Once the request starts, the stack consumes the wake. A second attempt needs another matching advertisement. The three seconds limit when the request can start. They do not limit how long the radio can take to connect.
+4. Both sides can wake together. If a different Bluetooth LE accessory also has a pending connection, the stack keeps its usual policy for the whole queue. The Joy-Con may need another press in that case.
 
-When all pending devices are approved, the patch targets one controller directly and selects the public address for that request. The next request starts with the default policy again. There is no global timer or address setting to restore. A mixed queue keeps the standard policy. This can cause a Joy-Con attempt to fail when another accessory connects at the same time.
+The stack never changes the global address setting. Nearby observers could see the public address during an approved connection. An address match is a filter, not proof of identity.
 
-## Firmware integration required
+## Private firmware configuration
 
-1. Verify which code sends LE connection requests on the target firmware. Port the change to that code if it differs from the reference.
-2. Add a trusted system setting to approve up to two saved controllers. The patch reads the binary adapter setting `JoyConPublicPeers`. Each entry is one address type byte (0 public, 1 random) followed by six bytes in `RawAddress::address` order. Remove the entry on revocation or when the controller is forgotten. No setting means no change. The APK's saved devices are private to the app and do not populate this setting.
-3. Confirm both Joy-Cons remember this host before testing ordinary buttons. A matching Bluetooth address alone does not authenticate a device. A nearby observer could see the public address during connection.
+This patch targets [Qualcomm reference revision abb5a8a](https://github.com/AOSPA/android_vendor_qcom_opensource_commonsys_system_bt/tree/abb5a8a315630bedbe4d3b1605d7e0170b62f235). The [stack loader](https://github.com/AOSPA/android_vendor_qcom_opensource_commonsys_system_bt/blob/abb5a8a315630bedbe4d3b1605d7e0170b62f235/main/stack_config.cc#L67-L83) reads `bt_stack.conf`. The following **synthetic** example shows the optional section in a patched build.
 
-## Check on a development computer
+```ini
+[JoyCon2]
+Left=public,02:00:00:00:00:01
+Right=static,C2:00:00:00:00:02
+```
 
-Run `bash patches/qualcomm/check.sh` from the repo root. Pass the path to the original `btm_ble_bgconn.cc` as an optional argument to check the exact reference revision and apply the patch to a temporary copy. The test compiles the selection code from the patch with simulated connections. It does not build Android or send Bluetooth commands.
+Use the controller's Bluetooth address and its actual address type. Keep real values out of version control. Omit either entry to disable that side. Remove the section to disable both after Bluetooth restarts. Firmware updates must preserve this private configuration and the source change. The stock service does not implement this section.
 
-## Before release
+The driver still initiates the connection. Both controllers must already remember the handheld. On a patched build the app's **Try saved Joy-Cons** option lets the user stop button attempts without losing their pairings.
 
-Test each side alone and both together with setup closed, then repeat after sleep, a Bluetooth off/on cycle and a restart. Check for actual input and correct player slots. Check simultaneous accessory connections and confirm that only approved controllers use the public address. Revoke approval, repeat the test and verify SYNC still works. No test on the target firmware has passed yet for this patch.
+## Verification
+
+Run `bash patches/qualcomm/check.sh` from the repo root for isolated checks. Supply the path to `stack/btm/btm_ble_bgconn.cc` in a checkout at the revision above to apply the patch to temporary copies of both source files. With the reference headers present the test also compiles the scan hook with the vendor advertisement parser and RawAddress declaration.
+
+These checks do not compile the complete Bluetooth service or test the radio. The installed Thor's exact Bluetooth sources and a compatible system build remain unverified. Do not flash this patch. Test a matching build on hardware before deployment. Verify input after two restarts, Bluetooth off/on, sleep, simultaneous wakes, a failed attempt, a concurrent accessory connection and removal of the approval list.
