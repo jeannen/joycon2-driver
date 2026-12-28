@@ -54,7 +54,17 @@ The picture highlights the buttons you press. The button name can differ from th
 
 You can test HOME, Capture and button combinations without leaving the tester, taking a screenshot or changing players. Hold **B** for three seconds or tap **Back** to exit. Your shortcuts work again when you leave.
 
+## Test the gyro
+
+Select **Test gyro**. Turn one Joy-Con while you hold the other still. Only the bars for the one you turn should move. Hold it still again and the bars should return to the center.
+
+The numbers show how fast you turn each Joy-Con in degrees per second. **Waiting for data** means the driver hasn’t received a recent reading. A steady zero means the sensor is reporting that the Joy-Con is still. This test checks each Joy-Con directly, even if a game doesn’t support motion.
+
 ## One or two players
+
+Both Joy-Cons start together as **Player 1**. If only one disconnects during two-player play, the other keeps its player number. Once both disconnect, they start together the next time you connect them.
+
+With the driver’s Accessibility service on, returning Home from Peanuts, Banana or Eden also brings both Joy-Cons back to Player 1. Leaving a race inside the game keeps your current players.
 
 With both Joy-Cons connected and out of the grip, **hold C for three seconds** to switch between one and two players. Both Joy-Cons buzz once when the mode changes if **Game vibration** is on. Release C when the lights change. Hold it again to switch back.
 
@@ -77,7 +87,7 @@ Select the layout before you open your game. Some emulators require you to assig
 
 Use the Joy-Cons as one controller. Apps that support a separate motion source can read **Joy-Con 2 Motion** for the right Joy-Con’s gyroscope and accelerometer. The app decides when to use motion. Moving the controller never pushes the right stick.
 
-Check the gyro under **Test buttons and sticks**. Motion reporting stops when you leave the test and no app requests it.
+Select **Test gyro** to check each sensor. Motion reporting stops when you leave the test and no app requests it.
 
 Under **Settings → Vibration → Vibration style**, choose **Enhanced** (default) to boost soft effects and fade out short pulses over 96 milliseconds. Choose **Original** to use the strength Android sends. Both styles have the same maximum. When you play with both Joy-Cons as one controller, both receive the same effect.
 

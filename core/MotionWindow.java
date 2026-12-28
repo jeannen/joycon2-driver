@@ -39,6 +39,8 @@ enum MotionWindow {
         if (owner.equals("com.odin.dualscreen.assistant") ||
                 (owner.equals("com.android.launcher3") && screen.equals("com.android.quickstep.RecentsActivity")))
             return this;
+        if (EdenPlayers.supportsPackage(owner) && screen.equals("org.yuzu.yuzu_emu.ui.main.MainActivity"))
+            return READY;
         if (!supportsMotion(owner)) return window(owner, launcher);
         if (screen.equals("dev.peanuts.app.GameActivity") || screen.equals("dev.nxnative.android.GameActivity")) return GAME;
         if (screen.equals("dev.nxnative.android.MainActivity")) return READY;

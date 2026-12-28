@@ -4,11 +4,24 @@ package dev.joycon2.driver;
 // Peanuts and Banana ask each Android gamepad to press both shoulders.
 // Only query the picker on a new chord, never on stick movement or held buttons.
 final class JoinOrder {
+    private boolean played;
     private int previous;
     private int screen;
     int first = -1;
 
     boolean active() { return screen != 0 || first >= 0; }
+
+    // A layout belongs to this play session. Keep the surviving player in place
+    // if one Joy-Con drops, even if it takes a while to reconnect.
+    int layout(int selected, int ready, MotionWindow window) {
+        if (window == MotionWindow.GAME || window == MotionWindow.EDEN) played = true;
+        if (ready == 0 || (played && window == MotionWindow.READY)) {
+            played = false;
+            return Grip.PAIR;
+        }
+        if (ready == 3 && (selected == 1 || selected == 2)) return Grip.PAIR;
+        return selected;
+    }
 
     int press(Buttons.Half left, Buttons.Half right, boolean eligible) {
         int rails = (left.rail() ? 1 : 0) | (right.rail() ? 2 : 0);
