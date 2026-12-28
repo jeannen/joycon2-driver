@@ -1,7 +1,6 @@
 // This file contains the pairing prompt for both Joy-Cons and the individual button tests.
 package dev.joycon2.driver;
 
-import android.app.AlertDialog;
 import android.widget.Toast;
 
 final class ReconnectSetup {
@@ -11,7 +10,7 @@ final class ReconnectSetup {
     private final Reconnect.PairRequest request;
     private final JoyRadio[] links;
     private final Runnable done;
-    private AlertDialog dialog;
+    private MenuPrompt dialog;
 
     // =============================================================================
     //                              PAIRING BOTH SIDES
@@ -20,7 +19,7 @@ final class ReconnectSetup {
     static void offerPair(Setup activity, String host, String left, String right, Runnable done) {
         Session session = Bridge.current.get();
         if (session == null || !Setup.visible || !Setup.allowed(activity)) {
-            Toast.makeText(activity,"Turn on Bluetooth and the driver first.",Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity,"Turn on Bluetooth. In this app, select Settings → Enable Joy-Cons.",Toast.LENGTH_LONG).show();
             done.run();
             return;
         }
@@ -45,14 +44,11 @@ final class ReconnectSetup {
             done.run();
             return;
         }
-        dialog = new AlertDialog.Builder(activity)
-            .setTitle("Pair both Joy-Cons with this Thor?")
-            .setMessage("Press a button on each Joy-Con to reconnect it. Pairing here can replace your saved Switch pairing.\n\nIf you skip, hold SYNC to connect. You can pair later in Settings.")
-            .setNegativeButton("Skip",(d,w) -> skip())
-            .setPositiveButton("Pair both",null)
-            .setOnCancelListener(d -> skip())
-            .show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> save());
+        dialog = new MenuPrompt(activity,"Pair both Joy-Cons with this Thor?",
+            "Next time, press a button on each Joy-Con to reconnect. This can replace a saved Switch pairing.\n\nChoose Skip to keep using SYNC. You can pair later in Settings.",
+            "Skip","Pair both",this::save);
+        dialog.setOnCancelListener(d -> skip());
+        dialog.show();
     }
 
     private String connectedAddress(int index) {
@@ -72,10 +68,7 @@ final class ReconnectSetup {
 
     private void save() {
         request.confirm();
-        dialog.setCancelable(false);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
-        dialog.setMessage("Keep both Joy-Cons nearby and leave this screen open.");
+        dialog.working("Keep both Joy-Cons nearby and leave this screen open.");
         new Thread(() -> {
             boolean complete = savePair();
             if (complete) session.setButtonReconnect(true);
@@ -98,7 +91,7 @@ final class ReconnectSetup {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (complete) {
             dialog.dismiss();
-            Toast.makeText(activity,"Both Joy-Cons are paired. Automatic reconnect is on.",Toast.LENGTH_LONG).show();
+            Toast.makeText(activity,"Both Joy-Cons are paired. Next time, press a button on each one.",Toast.LENGTH_LONG).show();
             done.run();
             return;
         }
@@ -110,11 +103,7 @@ final class ReconnectSetup {
             : "The left Joy-Con did not confirm. The right Joy-Con was unchanged.";
         String next = canRetry ? "Keep both Joy-Cons close and try again."
             : "Hold SYNC on each Joy-Con, then start pairing again in Settings.";
-        dialog.setMessage(result+" "+next);
-        dialog.setCancelable(true);
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(request.leftSaved() ? "Retry right" : "Try again");
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(canRetry);
+        dialog.retry(result+" "+next,request.leftSaved() ? "Retry right" : "Try again",canRetry);
     }
 
     // =============================================================================
@@ -139,7 +128,7 @@ final class ReconnectSetup {
     static void select(Setup activity, int index) {
         Session session = Bridge.current.get();
         if (session == null || !session.buttonReconnect()) {
-            Toast.makeText(activity,"Turn on Bluetooth and the driver first.",Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity,"Turn on Bluetooth. In this app, select Settings → Enable Joy-Cons.",Toast.LENGTH_LONG).show();
             return;
         }
         JoyRadio link = session.connected.get(index);
@@ -149,12 +138,10 @@ final class ReconnectSetup {
             return;
         }
         String button = index == 0 ? "the up arrow" : "A";
-        AlertDialog.Builder options = new AlertDialog.Builder(activity)
-            .setTitle(side(index)+" Joy-Con")
-            .setMessage("Test disconnects this Joy-Con. Wait for its lights to go out, then tap "+
-                button+". If you get no input, hold SYNC to connect again. Your pairing stays the same.")
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Test",(dialog,which) -> link.testWake(session));
+        MenuPrompt options = new MenuPrompt(activity,"Test the "+side(index).toLowerCase(java.util.Locale.ROOT)+" Joy-Con?",
+            "This disconnects one Joy-Con. When its lights go out, press "+button+". If it stays off, hold SYNC. Your pairing won’t change.",
+            "Cancel","Test",() -> link.testWake(session));
+        options.dismissAfterConfirm();
         options.show();
     }
 }

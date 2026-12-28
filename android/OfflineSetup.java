@@ -11,6 +11,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 final class OfflineSetup {
+    // A file only applies to the APK that created it. Stop offering it after restart or update.
+    static boolean pending(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences("pad",0);
+        return context.getPackageCodePath().equals(prefs.getString("fileSource",null)) &&
+            prefs.getInt("fileBoot",-1) == android.provider.Settings.Global.getInt(
+                context.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,-2);
+    }
+
     private static final File DIR = new File("/data/joycon2-setup");
 
     static boolean installed() { return new File(DIR,"start").isFile(); }
@@ -51,30 +59,34 @@ final class OfflineSetup {
 
     static void confirmRemoval(Setup activity) {
         boolean restore = previous();
-        new AlertDialog.Builder(activity).setTitle(restore ? "Restore previous setup?" : "Remove setup?")
-            .setMessage((restore ? "This restores the previous startup task." : "This stops the installed helpers after restart.")+
-                " To pause a feature, use its switch instead. Your saved pairings stay the same.")
-            .setPositiveButton("Save removal file",(d,i) -> save(activity,false,false))
-            .setNegativeButton("Cancel",null).show();
+        String title = restore ? "Restore the previous setup?" : "Remove setup?";
+        String action = restore ? "The Thor will use your previous setup after you restart." :
+            "After you restart, hold SYNC to connect. Motion in Peanuts and Banana will stop.";
+        prompt(activity,title,action+" Your saved pairings will stay the same.","Save removal file",false,false);
+    }
+
+    private static void prompt(Setup activity,String title,String body,String save,boolean install,boolean both) {
+        MenuPrompt dialog = new MenuPrompt(activity,title,body,"Cancel",save,() -> save(activity,install,both));
+        dialog.dismissAfterConfirm();
+        dialog.show();
     }
 
     static void confirm(Setup activity, boolean both) {
         SharedPreferences prefs = activity.getSharedPreferences("pad",0);
         if (both && (Protocol.address(prefs.getString("device0",null)) == null ||
                      Protocol.address(prefs.getString("device1",null)) == null)) {
-            new AlertDialog.Builder(activity).setTitle("Connect both Joy-Cons first")
-                .setMessage("Hold SYNC on each Joy-Con until the lights move. Wait for both to connect, then try again.")
-                .setPositiveButton("OK",null).show();
+            MenuPrompt guide = new MenuPrompt(activity,"Connect both Joy-Cons first",
+                "Hold SYNC on each Joy-Con. Release it when the lights flash. Try again once both connect.",
+                "Back","Show me where",activity::showConnectionGuide);
+            guide.dismissAfterConfirm();
+            guide.show();
             return;
         }
-        String radio = "Bluetooth briefly restarts at startup if it was on. The driver handles Bluetooth traffic locally and can show the Thor’s permanent address when a saved Joy-Con wakes. "+
-            "Only use this on a compatible Thor. Keep your security settings as they are. ";
-        new AlertDialog.Builder(activity).setTitle(both ? "Set up reconnect and motion?" : "Set up motion only?")
-            .setMessage("This adds a startup task with administrator access. "+(both ? radio : "")+
-                "If setup fails, Bluetooth or controls may stop working. Save your game before restarting. "+
-                (both ? "After restart, you can pair both Joy-Cons or skip pairing." : "You can still connect with SYNC."))
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Save setup file",(d,i) -> save(activity,true,both)).show();
+        String radio = both ? "\n\nBluetooth briefly disconnects at startup. The driver handles Bluetooth traffic locally. Nearby devices may see your Thor’s permanent address when a Joy-Con wakes." : "";
+        String title = both ? "Set up reconnect and motion?" : "Set up motion only?";
+        String message = "Run the file once to set up the driver. After each restart, the Thor uses administrator access to start these features."+
+            radio+"\n\nSave your game first. If setup fails, Bluetooth or the controls may stop working.";
+        prompt(activity,title,message,"Save setup file",true,both);
     }
 
     private static void save(Setup activity, boolean install, boolean both) {
@@ -95,22 +107,24 @@ final class OfflineSetup {
             script += "\n";
             if (script.length() > 255) throw new IOException("Setup line too long");
             String file = write(activity,action+"JoyCon.sh",script);
+            SharedPreferences prefs = activity.getSharedPreferences("pad",0);
+            SharedPreferences.Editor edit = prefs.edit();
+            edit.putString("setupFile",file);
+            edit.putBoolean("installFile",install);
+            edit.putString("fileSource",activity.getPackageCodePath());
+            int boot = android.provider.Settings.Global.getInt(activity.getContentResolver(),
+                android.provider.Settings.Global.BOOT_COUNT,-1);
+            edit.putInt("fileBoot",boot);
             if (install) {
-                SharedPreferences prefs = activity.getSharedPreferences("pad",0);
-                SharedPreferences.Editor edit = prefs.edit().putBoolean("motionSetupSaved",true)
-                    .putBoolean("offerPairAfterSetup",both);
+                edit.putBoolean("motionSetupSaved",true);
+                edit.putBoolean("offerPairAfterSetup",both);
                 if (!prefs.contains("peanutsMotion")) edit.putBoolean("peanutsMotion",true);
-                edit.apply();
             }
-            new AlertDialog.Builder(activity).setTitle("Finish in Thor settings")
-                .setMessage("1. Open Run script as Root.\n2. Select "+file+" in Downloads and tap Run.\n3. Restart the Thor."+
-                    (install && both ? "\n4. Open Joy-Con 2 Driver. Connect both Joy-Cons with SYNC if needed." : "")+
-                    "\n\nOnly run the file you just saved. Delete it after setup.")
-                .setPositiveButton("Open Thor settings",(dialog,which) -> activity.openThorSettings())
-                .setNegativeButton("Later",null).show();
+            edit.apply();
+            activity.showFileGuide();
         } catch (Exception error) {
             Log.w("OfflineSetup","Could not save file",error);
-            new AlertDialog.Builder(activity).setMessage("Could not save the file to Downloads.")
+            new AlertDialog.Builder(activity).setMessage("Couldn’t save the file to Downloads. Check that you have space on the Thor, then try again.")
                 .setPositiveButton("OK",null).show();
         }
     }

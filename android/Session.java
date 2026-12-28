@@ -126,7 +126,7 @@ final class Session implements AutoCloseable {
         int ready=(halves[0].ready?1:0)|(halves[1].ready?2:0);
         if (ready == 0) {
             if (suggestButtons(0) && suggestButtons(1))
-                Bridge.status("Connect your Joy-Cons","Press a button on each Joy-Con. If it stays off, hold SYNC.");
+                Bridge.status("Connect your Joy-Cons","Press a button on each Joy-Con. If one stays off, hold SYNC on that Joy-Con.");
             else Bridge.status("Connect your Joy-Cons","Hold SYNC on each Joy-Con until the lights flash. SYNC is between SL and SR.");
         } else if (ready != 3) {
             String other = ready == 1 ? "right" : "left";
@@ -135,7 +135,7 @@ final class Session implements AutoCloseable {
             hint += active == 0 ? " or press SL and SR together to play sideways." : " to use both Joy-Cons.";
             Bridge.status(ready == 1 ? "Left Joy-Con connected" : "Right Joy-Con connected",hint);
         } else if (startup.preparing()) {
-            Bridge.status("Preparing motion","Wait for the player lights to settle.");
+            Bridge.status("Starting motion controls","Wait until the player lights stop flashing.");
         } else if (grip.edenNative) {
             Bridge.status("Eden", "Choose your controllers on the Nintendo screen.");
         } else if (active == Grip.BOTH) {

@@ -1,3 +1,4 @@
+// This file contains the controller menus, setup guide and live input test.
 package dev.joycon2.driver;
 
 import android.app.Activity;
@@ -17,11 +18,11 @@ public final class Setup extends Activity {
     private static final int AQUA=0xff55f5dd, LINE=0xff707070;
     private static final int MATCH=-1, WRAP=-2;
     private static final String[] NEARBY={"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"};
-    private enum Page { WELCOME, GYRO, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, RECONNECT, MOTION, STRENGTH, MOUSE }
+    private enum Page { WELCOME, BACKGROUND, GYRO, FILE, SIDEWAYS, MENU, TEST, SETTINGS, HELP, CONNECT, PLAYERS, SHORTCUTS, C_BUTTON, EDEN, STOP, RECONNECT, MOTION, STRENGTH, MOUSE }
     private static final int[] STRENGTHS = {25, 50, 75, 100};
     private TextView gyro;
     private final TextView[] reconnectStatus = new TextView[2];
-    private Page motionParent = Page.MOTION;
+    private Page motionParent = Page.SETTINGS;
     private boolean inSettings, pairingPrompt;
     private long nextSetupCheck;
     private TextView connectValue;
@@ -38,7 +39,13 @@ public final class Setup extends Activity {
     private ControllerView picture;
     private LinearLayout list;
     private ScrollView scroll;
-    private TextView title, status, caption, hint, select, back, power, cValue, key, stick;
+    private TextView title, status, caption, hint, backLabel, power, cValue, key, stick, move;
+    private View select;
+    private String focusHelp;
+    private int guideSides;
+    private Page guideParent = Page.HELP;
+    private Page testParent = Page.MENU;
+    private final ArrayList<String> tips = new ArrayList<>();
     private String lastHeading;
     private boolean gameC() { return prefs.getBoolean("gameC", false); }
 
@@ -64,12 +71,12 @@ public final class Setup extends Activity {
         root.setPadding(px(30),0,px(30),0);
         LinearLayout top = box(LinearLayout.HORIZONTAL);
         ImageView icon = new ImageView(this);
-        icon.setImageResource(getResources().getIdentifier("pads","drawable",getPackageName()));
+        icon.setImageResource(getResources().getIdentifier("pads","drawable","dev.joycon2.driver"));
         icon.setColorFilter(WHITE);
         top.addView(icon,px(55),px(55));
         title = text("",23,WHITE);
         top.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
-        status = text("",15,AQUA);
+        status = text("",15,GREY);
         top.addView(status);
         top.setPadding(0,0,px(15),0);
         root.addView(top,MATCH,px(64));
@@ -77,45 +84,52 @@ public final class Setup extends Activity {
 
         LinearLayout body = box(LinearLayout.HORIZONTAL);
         LinearLayout left = box(LinearLayout.VERTICAL);
-        left.setPadding(px(16),px(22),px(16),px(16));
+        left.setPadding(px(10),px(27),px(16),px(12));
         picture = new ControllerView(this);
         left.addView(picture,new LinearLayout.LayoutParams(MATCH,0,1));
         caption = text("",19,WHITE);
         caption.setGravity(Gravity.CENTER);
-        caption.setPadding(0,px(9),0,0);
+        caption.setPadding(0,px(14),0,0);
         left.addView(caption,MATCH,WRAP);
-        hint = text("",14,GREY);
-        hint.setGravity(Gravity.CENTER);
+        hint = text("",15,GREY);
+        hint.setMinLines(3);
+        hint.setGravity(Gravity.CENTER_HORIZONTAL);
         hint.setPadding(0,px(6),0,0);
         left.addView(hint,MATCH,WRAP);
         body.addView(left,new LinearLayout.LayoutParams(0,MATCH,43));
 
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setScrollbarFadingEnabled(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list = box(LinearLayout.VERTICAL);
-        list.setPadding(px(12),px(10),px(24),px(10));
+        list.setPadding(px(12),px(9),px(24),px(9));
         scroll.addView(list,MATCH,WRAP);
         body.addView(scroll,new LinearLayout.LayoutParams(0,MATCH,57));
         root.addView(body,new LinearLayout.LayoutParams(MATCH,0,1));
         divider(root,0xffafafaf);
         LinearLayout bottom = box(LinearLayout.HORIZONTAL);
         bottom.setPadding(px(14),0,px(4),0);
-        TextView name = text("Joy-Con 2 Driver",14,GREY);
-        bottom.addView(name,new LinearLayout.LayoutParams(0,WRAP,1));
-        back = footerButton("Ⓑ  Back",v -> goBack());
-        select = footerButton("Ⓐ  Select",v -> activate());
+        move = text("",15,GREY);
+        bottom.addView(move,new LinearLayout.LayoutParams(0,WRAP,1));
+        LinearLayout back = footerButton("B","Back",v -> goBack());
+        backLabel = (TextView)back.getChildAt(1);
+        select = footerButton("A","Select",v -> activate());
         bottom.addView(back);
         bottom.addView(select);
         root.addView(bottom,MATCH,px(49));
         setContentView(root);
+        WindowInsetsController bars = window.getInsetsController();
+        bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(WindowInsets.Type.systemBars());
         if (!Bridge.running) cursor[Page.MENU.ordinal()] = 1;
         boolean welcome = prefs.getBoolean("welcome",!prefs.contains("listen"));
         if (welcome) prefs.edit().putBoolean("welcome",true).apply();
         open(welcome ? Page.WELCOME : Page.MENU);
     }
 
-    private int px(float dp) { return Math.round(dp*unit); }
+    int px(float dp) { return Math.round(dp*unit); }
 
     private LinearLayout box(int orientation) {
         LinearLayout view = new LinearLayout(this);
@@ -133,11 +147,21 @@ public final class Setup extends Activity {
         return view;
     }
 
-    private TextView footerButton(String label, View.OnClickListener click) {
-        TextView button = text(label,16,WHITE);
-        button.setGravity(Gravity.CENTER);
+    private LinearLayout footerButton(String label, String action, View.OnClickListener click) {
+        LinearLayout button = box(LinearLayout.HORIZONTAL);
+        TextView symbol = text(label,14,BG);
+        symbol.setGravity(Gravity.CENTER);
+        symbol.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(WHITE);
+        symbol.setBackground(circle);
+        button.addView(symbol,px(19),px(19));
+        TextView name = text(action,16,WHITE);
+        name.setPadding(px(6),0,0,0);
+        button.addView(name);
         button.setPadding(px(13),0,px(13),0);
-        button.setMinHeight(px(48));
+        button.setMinimumHeight(px(48));
         button.setOnClickListener(click);
         return button;
     }
@@ -153,6 +177,8 @@ public final class Setup extends Activity {
     // =============================================================================
 
     private void open(Page next) {
+        if ((next == Page.CONNECT || next == Page.BACKGROUND) && page != next) guideParent = page;
+        if (next == Page.TEST && page != next) testParent = page;
         if (!options.isEmpty()) cursor[page.ordinal()] = selected;
         exitHold.reset();
         backDown = -1;
@@ -160,26 +186,38 @@ public final class Setup extends Activity {
         page = next;
         testing = visible && page == Page.TEST;
         options.clear();
+        tips.clear();
+        focusHelp = null;
         list.removeAllViews();
         scroll.scrollTo(0,0);
         select.setVisibility(View.GONE);
-        back.setText("Ⓑ  Back");
+        backLabel.setText("Back");
+        move.setText("Joy-Con 2 Driver");
+        picture.showSync(0);
         switch (page) {
             case WELCOME:
                 title.setText("Set up your Joy-Cons");
-                connectValue = row("Connect Joy-Cons","",() -> {
-                    if (!Bridge.running) start();
-                    else Toast.makeText(this,"Hold SYNC on each Joy-Con.",Toast.LENGTH_SHORT).show();
-                });
+                connectValue = row("Connect Joy-Cons","",this::connect);
                 if (EdenService.supported()) {
-                    row("Keep the driver running",null,this::openThorSettings);
-                    detail("","In Whitelist application, choose ⋮ → Add whitelist. Select Joy-Con 2 Driver and save.");
+                    row("Keep Joy-Cons connected",null,() -> open(Page.BACKGROUND),
+                        "Let the driver run when you close this screen or clear recent apps.");
                 }
                 if (supportsMotion()) setupRow();
-                row("Done",null,this::finishWelcome);
+                row("Done","",this::finishWelcome,"You can change these options later in Settings.");
+                backLabel.setText("Skip");
+                break;
+            case BACKGROUND:
+                title.setText("Keep Joy-Cons connected");
+                step(1,"Open Thor settings","Select Whitelist application.");
+                step(2,"Add the driver","Select ⋮, then Add whitelist. Choose Joy-Con 2 Driver and select Save.");
+                row("Open Thor settings",null,this::openThorSettings,
+                    "The Thor can close background apps. Add this driver to the list so it stays on.");
                 break;
             case GYRO:
                 motionSetup();
+                break;
+            case FILE:
+                fileGuide();
                 break;
             case MENU:
                 title.setText("Controllers");
@@ -189,36 +227,41 @@ public final class Setup extends Activity {
                 break;
             case SETTINGS:
                 title.setText("Settings");
-                power = row("Driver","",() -> {
+                power = row("Enable Joy-Cons","",() -> {
                     if (Bridge.running) open(Page.STOP);
                     else start();
                 });
                 if (supportsMotion()) setupRow();
-                else row("Automatic reconnect",null,() -> open(Page.RECONNECT));
-                cValue = row("C button","",() -> open(Page.C_BUTTON));
+                else row("Reconnect with a button",null,() -> open(Page.RECONNECT),
+                    "Test whether a button can wake each Joy-Con and connect it to this device.");
+                cValue = row("C button","",() -> open(Page.C_BUTTON),
+                    "Choose whether C changes the number of players or works as a button in games.");
+                row("Sideways controls",null,() -> open(Page.SIDEWAYS),
+                    "Choose who plays first and which shoulder buttons work when you play sideways.");
+                row(supportsMotion() ? "Vibration" : "Motion and vibration",null,() -> open(Page.MOTION),
+                    "Change how the Joy-Cons vibrate or try a short pulse.");
+                row("Mouse",null,() -> open(Page.MOUSE),
+                    "Slide a Joy-Con on a table to move the pointer.");
+                if (EdenService.supported()) row("Player 1 in Eden",null,() -> open(Page.EDEN),
+                    "Use the Thor’s controls in Eden when both Joy-Cons disconnect.");
+                break;
+            case SIDEWAYS:
+                title.setText("Sideways controls");
                 boolean rightFirst = Session.sidewaysPlayerOne(prefs) == 1;
-                row("Player 1 when sideways", rightFirst ? "Right" : "Left", () -> {
+                row("Player 1", rightFirst ? "Right Joy-Con" : "Left Joy-Con", () -> {
                     prefs.edit().putInt("sidewaysPlayerOne", rightFirst ? 0 : 1).apply();
-                    open(Page.SETTINGS);
-                });
+                    open(Page.SIDEWAYS);
+                },"Choose which Joy-Con controls Player 1 when you play separately.");
                 boolean shoulders = prefs.getBoolean("sidewaysShoulders", false);
-                row("L, ZL, R and ZR when sideways", shoulders ? "On" : "Off", () -> {
+                row("L, ZL, R and ZR", shoulders ? "On" : "Off", () -> {
                     prefs.edit().putBoolean("sidewaysShoulders", !shoulders).apply();
-                    open(Page.SETTINGS);
-                });
-                row("Motion and vibration",null,() -> open(Page.MOTION));
-                row("Mouse",null,() -> open(Page.MOUSE));
-                if (EdenService.supported()) row("Player 1 in Eden",null,() -> open(Page.EDEN));
+                    open(Page.SIDEWAYS);
+                },"Leave these off to avoid accidental presses. SL and SR always work.");
                 break;
             case RECONNECT:
                 title.setText("Automatic reconnect");
                 boolean enabled = prefs.getBoolean("buttonReconnect", true);
-                row("Automatic reconnect", enabled ? "On" : "Off", () -> {
-                    Session session = Bridge.current.get();
-                    if (session != null) session.setButtonReconnect(!enabled);
-                    else prefs.edit().putBoolean("buttonReconnect", !enabled).apply();
-                    open(Page.RECONNECT);
-                });
+                reconnectSwitch(enabled);
                 if (enabled) {
                     reconnectStatus[0] = row("Left Joy-Con", "", () -> ReconnectSetup.select(this, 0));
                     reconnectStatus[1] = row("Right Joy-Con", "", () -> ReconnectSetup.select(this, 1));
@@ -229,27 +272,27 @@ public final class Setup extends Activity {
                 }
                 break;
             case MOTION:
-                title.setText("Motion and vibration");
-                if (supportsMotion()) setupRow();
-                else detail("Motion","Compatible games can use the right Joy-Con when you play with both as one controller.");
+                title.setText(supportsMotion() ? "Vibration" : "Motion and vibration");
+                if (!supportsMotion()) detail("Motion controls","When you use both Joy-Cons as one, tilt the right one to aim in supported games.");
                 boolean vibration = prefs.getBoolean("rumble",true);
                 row("Game vibration",vibration ? "On" : "Off",() -> {
                     prefs.edit().putBoolean("rumble",!vibration).apply();
                     Session.feedbackChanged();
                     open(Page.MOTION);
-                });
+                },"Let games make the Joy-Cons vibrate.");
                 boolean enhanced = prefs.getBoolean("enhancedRumble", true);
                 row("Vibration style", enhanced ? "Enhanced" : "Original", () -> {
                     prefs.edit().putBoolean("enhancedRumble", !enhanced).apply();
                     Session.feedbackChanged();
                     open(Page.MOTION);
-                });
-                row("Default strength", fallbackStrength() + "%", () -> open(Page.STRENGTH));
-                row("Test vibration","",this::testVibration);
+                }, enhanced ? "Enhanced makes light vibrations easier to feel." : "Original uses the strength the game sends.");
+                row("Default strength", fallbackStrength() + "%", () -> open(Page.STRENGTH),
+                    "Some games only switch vibration on or off. Choose how strong it feels in those games.");
+                row("Test vibration","",this::testVibration,"Feel a short pulse on each connected Joy-Con.");
                 break;
             case STRENGTH:
                 title.setText("Default strength");
-                detail("", "Only for games that send on or off. Select a level to try it.");
+                detail("", "Select a strength to save it and feel a short vibration.");
                 for (int level : STRENGTHS) {
                     row(level + "%", fallbackStrength() == level ? "✓" : "", () -> {
                         prefs.edit().putInt("fallbackStrength", level).apply();
@@ -261,13 +304,13 @@ public final class Setup extends Activity {
             case MOUSE:
                 title.setText("Mouse");
                 boolean automatic = prefs.getBoolean("autoMouse",true);
-                row("Automatic mouse",automatic ? "On" : "Off",() -> {
+                row("Use as a mouse",automatic ? "On" : "Off",() -> {
                     prefs.edit().putBoolean("autoMouse",!automatic).apply();
                     open(Page.MOUSE);
                 });
-                detail("","Slide either Joy-Con on a table with SL and SR facing down. Lift it to use the game controls again.");
-                detail("Click","L or R for left click. ZL or ZR for right click.");
-                detail("Scroll","Move the stick up or down. Press it for middle click.");
+                detail("","Place either Joy-Con on a table with SL and SR facing down. Slide it to move the pointer. Lift it to play again.");
+                detail("Click","Press L or R to click. Press ZL or ZR to right-click.");
+                detail("Scroll","Move the stick up or down to scroll. Press it to middle-click.");
                 break;
             case EDEN:
                 title.setText("Player 1 in Eden");
@@ -276,30 +319,29 @@ public final class Setup extends Activity {
                     prefs.edit().putBoolean("edenNative", !nativeGrip).apply();
                     open(Page.EDEN);
                 });
-                detail("Test mode", "Requires an Eden build that reports player assignments and a matching controller profile. Other builds keep the normal controls.");
-                detail("","Use the Thor when both Joy-Cons disconnect. In Eden, set Player 1 to Joy-Con 2 P1 first.");
-                detail("After a restart","The driver may briefly switch controller modes. Other apps could then read or simulate gamepad presses until you restart.");
-                detail("","In Accessibility, turn Joy-Con 2 Driver · Peanuts and Eden on or off.");
-                row("Open Accessibility", null, () -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                detail("Choose players in Eden","Eden must tell the driver which player you chose. Some versions can’t do this.");
+                detail("Switch back to the Thor","Set Player 1 to Joy-Con 2 P1 in Eden. Then enable Joy-Con 2 Driver · Peanuts and Eden in Accessibility.");
+                detail("Before you enable Accessibility","If the driver switches controller modes, other apps could read or send button presses until you restart.");
+                accessibilityRow();
                 break;
             case HELP:
                 title.setText("Help");
                 row("Connect your Joy-Cons",null,() -> open(Page.CONNECT));
+                if (EdenService.supported()) row("Keep Joy-Cons connected",null,() -> open(Page.BACKGROUND));
                 row("One or two players",null,() -> open(Page.PLAYERS));
                 row("Button shortcuts",null,() -> open(Page.SHORTCUTS));
                 break;
             case CONNECT:
                 title.setText("Connect your Joy-Cons");
-                detail("First time","Turn on Bluetooth. In Settings, turn on the driver and allow Nearby devices.");
-                detail("Connect","Hold the round SYNC button between SL and SR on each Joy-Con. Release when the lights flash.");
-                detail("Next time","After setting up automatic reconnect, press a button on each Joy-Con. Otherwise hold SYNC. You can leave this screen closed.");
+                step(1,"Turn on Bluetooth","In this app, go to Settings → Enable Joy-Cons. Allow Nearby devices when Android asks.");
+                step(2,"Hold SYNC on each Joy-Con","Release it when the lights flash. Keep the sticks centered until both Joy-Cons connect.");
+                detail("Next time","If you set up button reconnect, press a button on each Joy-Con. Otherwise, hold SYNC again.");
                 break;
             case PLAYERS:
                 title.setText("One or two players");
-                detail("Switch between one and two players","Hold "+(gameC()?"− and + together":"C")+" for 3 seconds. Release when the player lights change.");
-                detail("Player lights","Both lights show 1 when you play as a pair. In two-player mode, one shows 1 and the other shows 2. Swap them in Settings under Player 1 when sideways.");
-                detail("Charging grip","Attach both Joy-Cons to play as one controller.");
-                detail("Sideways controls","Use SL and SR. To use L, ZL, R and ZR too, turn them on in Settings.");
+                detail("Play separately","Remove both Joy-Cons from the grip. Hold "+playerShortcut()+" for 3 seconds. Use SL and SR as shoulder buttons.");
+                detail("Use both as one controller","Hold "+playerShortcut()+" again for 3 seconds or attach both Joy-Cons to the grip.");
+                detail("Check the lights","Light 1 on both means one controller. Lights 1 and 2 mean two players. Choose Player 1 in Settings → Sideways controls.");
                 break;
             case SHORTCUTS:
                 title.setText("Button shortcuts");
@@ -310,30 +352,30 @@ public final class Setup extends Activity {
                 break;
             case C_BUTTON:
                 title.setText("C button");
-                detail("","What should C do?");
-                row("Switch between one and two players",gameC()?"":"✓",() -> chooseC(false));
+                detail("","Choose what the C button does.");
+                row("Switch between 1 and 2 players",gameC()?"":"✓",() -> chooseC(false));
                 row("Use in games",gameC()?"✓":"",() -> chooseC(true));
                 detail("","If you use C in games, hold − and + together for 3 seconds to switch between one and two players.");
                 break;
             case STOP:
-                title.setText("Turn off the driver?");
-                detail("","The driver will disconnect your Joy-Cons and stay off until you turn it on here.");
+                title.setText("Disconnect your Joy-Cons?");
+                detail("","Your Joy-Cons will disconnect now. To reconnect, go to Settings and select Enable Joy-Cons.");
                 row("Cancel","",this::goBack);
-                row("Turn off","",() -> {
+                row("Disconnect","",() -> {
                     startService(new Intent(this,Bridge.class).setAction("stop"));
                     goBack();
                 });
                 break;
             case TEST:
                 title.setText("Test buttons and sticks");
-                back.setText("Back");
+                backLabel.setText("Hold to go back");
                 Bridge.shortcut = null;
                 key = detail("Buttons","Press a button");
                 stick = detail("Sticks","Move a stick");
-                gyro = detail("Gyro","Move either Joy-Con.");
+                gyro = detail("Motion","Tilt either Joy-Con.");
                 key.setTextColor(AQUA);
                 stick.setTextColor(AQUA);
-                detail("","Joy-Con shortcuts are off here. Hold B for 3 seconds to go back.");
+                detail("","You can test HOME and Capture here. Hold B for 3 seconds to go back.");
                 progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
                 progress.setMax(TesterHold.DURATION);
                 progress.setProgressTintList(android.content.res.ColorStateList.valueOf(AQUA));
@@ -341,7 +383,13 @@ public final class Setup extends Activity {
                 list.addView(progress,MATCH,px(8));
                 break;
         }
+        if (options.isEmpty() && page != Page.TEST) {
+            scroll.post(() -> {
+                if (page == next && scroll.canScrollVertically(1)) move.setText("↑ ↓   Scroll");
+            });
+        }
         if (!options.isEmpty()) {
+            move.setText("↑ ↓   Move");
             select.setVisibility(View.VISIBLE);
             int initial = cursor[page.ordinal()];
             if (page == Page.C_BUTTON) initial = gameC() ? 1 : 0;
@@ -349,9 +397,26 @@ public final class Setup extends Activity {
                 for (int i = 0; i < STRENGTHS.length; i++) if (STRENGTHS[i] == fallbackStrength()) initial = i;
             }
             if (page == Page.STOP) initial = 0;
+            initial = Math.min(initial,options.size()-1);
             focus(initial);
         }
         render();
+    }
+
+    private String playerShortcut() {
+        return gameC() ? "− and + together" : "C";
+    }
+
+    private void connect() {
+        if (!Bridge.running) start();
+        else if ("Bluetooth is off".equals(Bridge.heading))
+            openSettings(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+        else if (guideSides == 3) open(Page.TEST);
+        else showConnectionGuide();
+    }
+
+    void showConnectionGuide() {
+        open(Page.CONNECT);
     }
 
     private int fallbackStrength() {
@@ -378,15 +443,34 @@ public final class Setup extends Activity {
     }
 
     private void setupRow() {
-        row("Thor setup",OfflineSetup.installed() ? null : "Set up",() -> {
+        row("Reconnect and motion controls",null,() -> {
             motionParent = page;
             open(Page.GYRO);
-        });
+        },"Reconnect by pressing a button or tilt a Joy-Con to aim in games that support motion.");
+    }
+
+    private void reconnectSwitch(boolean enabled) {
+        row("Reconnect with a button",enabled ? "On" : "Off",() -> {
+            Session session = Bridge.current.get();
+            if (session != null) session.setButtonReconnect(!enabled);
+            else prefs.edit().putBoolean("buttonReconnect",!enabled).apply();
+            open(page);
+        },enabled ? "Press a button on each paired Joy-Con to reconnect. If that fails, hold SYNC." :
+            "Hold SYNC to reconnect. Turning this off keeps your saved pairings.");
+    }
+
+    private void accessibilityRow() {
+        row("Open Accessibility",null,() -> openSettings(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)),
+            "Choose Joy-Con 2 Driver · Peanuts and Eden. Turn it on, then return here.");
     }
 
     private void pairNow() {
         String[] ids = OfflineSetup.controllers(this);
-        if (ids == null || !OfflineSetup.ready(this) || pairingPrompt) return;
+        if (pairingPrompt) return;
+        if (ids == null || !OfflineSetup.ready(this)) {
+            Toast.makeText(this,"Reconnect both saved Joy-Cons with SYNC and try again.",Toast.LENGTH_LONG).show();
+            return;
+        }
         pairingPrompt = true;
         ReconnectSetup.offerPair(this,ids[0],ids[1],ids[2],() -> {
             pairingPrompt = false;
@@ -396,46 +480,64 @@ public final class Setup extends Activity {
     }
 
     private void motionSetup() {
-        title.setText("Thor setup");
+        title.setText("Reconnect and motion controls");
         boolean installed = OfflineSetup.installed();
         boolean motion = CombinedPad.offlineAvailable();
         boolean ready = installed && OfflineSetup.ready(this) && OfflineSetup.controllers(this)!=null;
+        if (OfflineSetup.pending(this)) {
+            row(prefs.getBoolean("installFile",true) ? "Continue setup" : "Continue removal",null,() -> open(Page.FILE),
+                "Your file is in Downloads. Follow the instructions to run it in Thor settings.");
+        }
         if (!installed) {
-            row("Set up reconnect and motion",null,() -> OfflineSetup.confirm(this,true));
-            detail("One-time setup","Connect both Joy-Cons with SYNC. Save the setup file, run it in Thor settings, then restart.");
-            if (!motion) row("Set up motion only",null,() -> OfflineSetup.confirm(this,false));
-            else detail("Motion is already set up","You can keep using it or add automatic reconnect.");
+            detail("Optional setup","Press any button to reconnect. Tilt a Joy-Con to aim in supported games. To use these features, run a setup file once and restart your Thor.");
+            row("Set up reconnect and motion",null,() -> OfflineSetup.confirm(this,true),
+                "Connect both Joy-Cons with SYNC first. You can turn each feature on or off later.");
+            if (!motion) row("Set up motion only",null,() -> OfflineSetup.confirm(this,false),
+                "Aim by tilting a Joy-Con in supported games. Keep using SYNC to connect.");
+            else detail("Motion is ready","You can add button reconnect without losing your current motion setup.");
         } else if (!ready && OfflineSetup.hasPeers()) {
-            detail("Reconnect is not ready","Restart with airplane mode off. If this message stays, restore or remove the setup below and use SYNC.");
+            detail("Button reconnect isn’t ready","Turn off airplane mode and restart the Thor. If you still see this message, hold SYNC to play.");
+        } else if (!OfflineSetup.hasPeers()) {
+            detail("Motion only","To add button reconnect, remove this setup, restart, then set up both features.");
         }
-        if (installed && !OfflineSetup.hasPeers())
-            detail("Motion only","To add automatic reconnect, remove this setup, restart, then set up both features.");
         if (ready) {
-            boolean reconnect = prefs.getBoolean("buttonReconnect",true);
-            row("Automatic reconnect",reconnect ? "On" : "Off",() -> {
-                Session session = Bridge.current.get();
-                if (session != null) session.setButtonReconnect(!reconnect);
-                else prefs.edit().putBoolean("buttonReconnect",!reconnect).apply();
-                open(Page.GYRO);
-            });
-            detail("",reconnect ? "Press a button on each Joy-Con. If needed, connect both with SYNC and pair them here." :
-                "Hold SYNC to connect. Turning this off keeps your pairings.");
-            row("Pair both Joy-Cons",null,this::pairNow);
+            reconnectSwitch(prefs.getBoolean("buttonReconnect",true));
+            row("Pair both Joy-Cons",null,this::pairNow,
+                "Connect both with SYNC first. Pairing lets each Joy-Con remember this Thor.");
         }
-        if (!EdenService.connected()) {
-            detail("Motion controls","Allow the driver to detect games in Accessibility. Automatic reconnect works without this permission.");
-            row("Open Accessibility",null,() -> openSettings(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        } else if (motion) {
+        if (motion && EdenService.connected()) {
             boolean enabled = prefs.getBoolean("peanutsMotion",false);
             row("Motion controls",enabled ? "On" : "Off",() -> {
                 prefs.edit().putBoolean("peanutsMotion",!enabled).apply();
                 open(Page.GYRO);
-            });
-            detail("","Use the right Joy-Con to aim as a pair. Each Joy-Con has its own motion controls when playing sideways.");
-        } else if (installed) detail("Motion is not ready","Restart the Thor after setup.");
-        if (installed || motion || prefs.getBoolean("motionSetupSaved",false))
-            row(OfflineSetup.previous() ? "Restore previous setup" : "Remove setup",null,() -> OfflineSetup.confirmRemoval(this));
-        row("Back",null,this::goBack);
+            },"When you play with both Joy-Cons as one, tilt the right one to aim. When you play separately, each player can tilt their own.");
+        } else if (motion) {
+            detail("Allow motion controls","In Accessibility, turn on Joy-Con 2 Driver · Peanuts and Eden. This lets the driver tell when a game is open.");
+            accessibilityRow();
+        } else if (installed) detail("Motion isn’t ready","Restart your Thor to finish setup.");
+        if (installed || motion) {
+            gap();
+            row(OfflineSetup.previous() ? "Restore previous setup" : "Remove setup",null,() -> OfflineSetup.confirmRemoval(this),
+                "Do this before uninstalling the driver. To pause a feature, turn it off above.");
+        }
+    }
+
+    void showFileGuide() {
+        open(Page.FILE);
+    }
+
+    private void fileGuide() {
+        title.setText("Finish in Thor settings");
+        String file = prefs.getString("setupFile","");
+        boolean install = prefs.getBoolean("installFile",true);
+        step(1,"Open Thor settings","Choose Run script as Root → Select a script.");
+        step(2,"Open Downloads","Choose "+file+" and select Run.");
+        String after = install ? "Open Joy-Con 2 Driver again. " : "Check that your previous controls work. ";
+        if (install && prefs.getBoolean("offerPairAfterSetup",false))
+            after += "Hold SYNC on each Joy-Con, then choose Pair both or Skip.";
+        else after += "Delete the file from Downloads.";
+        step(3,"Restart the Thor",after);
+        row("Open Thor settings",null,this::openThorSettings);
     }
 
     void openThorSettings() {
@@ -460,14 +562,26 @@ public final class Setup extends Activity {
     }
 
     private TextView row(String label,String value,Runnable action) {
+        return row(label,value,action,null);
+    }
+
+    private void gap() {
+        list.addView(new Space(this),MATCH,px(15));
+    }
+
+    private TextView row(String label,String value,Runnable action,String tip) {
+        tips.add(tip);
         if (list.getChildCount()==0) divider(list,LINE);
         LinearLayout line = box(LinearLayout.HORIZONTAL);
+        line.setTag(label);
         line.setPadding(px(15),0,px(15),0);
         TextView name = text(label,18,WHITE);
         line.addView(name,new LinearLayout.LayoutParams(0,WRAP,1));
         TextView state = text(value == null ? "›" : value,value == null ? 24 : 16,value == null ? GREY : AQUA);
         line.addView(state);
-        list.addView(line,MATCH,px(53));
+        line.setMinimumHeight(px(47));
+        name.setPadding(0,px(7),px(6),px(7));
+        list.addView(line,MATCH,WRAP);
         divider(list,LINE);
         int index = options.size();
         options.add(line);
@@ -476,6 +590,27 @@ public final class Setup extends Activity {
             action.run();
         });
         return state;
+    }
+
+    private void step(int number,String label,String description) {
+        LinearLayout line = box(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.TOP);
+        line.setPadding(0,px(8),0,px(15));
+        TextView index = text(Integer.toString(number),14,BG);
+        GradientDrawable disc = new GradientDrawable();
+        disc.setShape(GradientDrawable.OVAL);
+        disc.setColor(AQUA);
+        index.setBackground(disc);
+        index.setGravity(Gravity.CENTER);
+        line.addView(index,px(21),px(21));
+        LinearLayout words = box(LinearLayout.VERTICAL);
+        words.setPadding(px(10),0,0,0);
+        words.addView(text(label,17,WHITE));
+        TextView message = text(description,15,GREY);
+        message.setPadding(0,px(5),0,0);
+        words.addView(message);
+        line.addView(words,new LinearLayout.LayoutParams(0,WRAP,1));
+        list.addView(line,MATCH,WRAP);
     }
 
     private TextView detail(String label,String description) {
@@ -496,11 +631,17 @@ public final class Setup extends Activity {
         selected = Math.floorMod(index,options.size());
         View view = options.get(selected);
         GradientDrawable outline = new GradientDrawable();
-        outline.setColor(0xff353f3e);
+        focusHelp = tips.get(selected);
+        outline.setColor(0xff364747);
         outline.setCornerRadius(px(3));
         outline.setStroke(px(2.5f),AQUA);
         view.setBackground(outline);
-        view.post(() -> view.requestRectangleOnScreen(new android.graphics.Rect(0,0,view.getWidth(),view.getHeight())));
+        if (visible) render();
+        view.post(() -> {
+            if (view.getParent() != list) return;
+            if (selected == 0) scroll.scrollTo(0,0);
+            else view.requestRectangleOnScreen(new android.graphics.Rect(0,0,view.getWidth(),view.getHeight()+px(6)),true);
+        });
     }
 
     private void activate() {
@@ -512,6 +653,12 @@ public final class Setup extends Activity {
             case WELCOME:
                 finishWelcome();
                 break;
+            case FILE:
+                open(Page.GYRO);
+                break;
+            case TEST:
+                open(testParent);
+                break;
             case GYRO:
                 open(motionParent);
                 break;
@@ -522,6 +669,7 @@ public final class Setup extends Activity {
             case STRENGTH:
                 open(Page.MOTION);
                 break;
+            case SIDEWAYS:
             case C_BUTTON:
             case MOTION:
             case MOUSE:
@@ -530,7 +678,10 @@ public final class Setup extends Activity {
             case STOP:
                 open(Page.SETTINGS);
                 break;
+            case BACKGROUND:
             case CONNECT:
+                open(guideParent);
+                break;
             case PLAYERS:
             case SHORTCUTS:
                 open(Page.HELP);
@@ -575,18 +726,46 @@ public final class Setup extends Activity {
         picture.update(sides,layout,rightFirst);
         String heading = Bridge.heading;
         String help = Bridge.hint;
-        status.setText(sides == 3 ? "2 connected" : sides != 0 ? "1 connected" :
-            Bridge.running && session != null ? "Looking for controllers" : "");
-        if (page == Page.WELCOME && !Bridge.running && heading.equals("Driver off")) {
-            heading = "Connect your Joy-Cons";
-            help = "Turn on Bluetooth. Select Connect Joy-Cons and allow Nearby devices.";
-        }
-        if (page == Page.GYRO) {
-            heading = "Thor setup";
-            help = "You can use SYNC, buttons and sticks without the extra setup.";
+        String state = sides == 3 ? "Both connected" : sides == 1 ? "Left connected" :
+            sides == 2 ? "Right connected" : Bridge.running ? "No Joy-Cons connected" : "Joy-Cons disabled";
+        status.setText(Bridge.battery.isEmpty() ? state : Bridge.battery);
+        status.setTextColor(sides == 0 ? GREY : AQUA);
+        boolean welcome = page == Page.WELCOME && selected == 0;
+        boolean showGuide = welcome && Bridge.running && session != null && sides != 3;
+        picture.showSync(page == Page.CONNECT ? 3 : showGuide ? 3 ^ sides : 0);
+        guideSides = sides;
+        if (welcome && !Bridge.running && heading.equals("Joy-Cons disabled")) {
+            heading = "Before you start";
+            help = "Turn on Bluetooth. Select Connect Joy-Cons, then allow Nearby devices.";
+        } else if (showGuide) {
+            heading = sides == 0 ? "Hold SYNC on each Joy-Con" : "Hold SYNC on the "+(sides == 1 ? "right" : "left")+" Joy-Con";
+            help = "Release when the lights flash. Keep the sticks centered until both Joy-Cons connect.";
+        } else if (welcome && sides == 3) {
+            heading = "Ready to play";
+            help = "Choose Done to start playing. You can set up the other features later.";
+        } else if (page == Page.CONNECT) {
+            heading = "Find SYNC";
+            help = "Look between SL and SR on the inside edge of each Joy-Con.";
+        } else if (page == Page.TEST) {
+            heading = sides == 0 ? "No Joy-Cons connected" : "Test your controls";
+            help = sides == 0 ? Bridge.hint : "Press a button or move a stick. Watch the picture above.";
+        } else if (page == Page.SETTINGS && selected == 0) {
+            heading = "Enable Joy-Cons";
+            help = Bridge.running ? "Turn this off to disconnect your Joy-Cons and stop looking for them."
+                : "Turn this on to use your Joy-Cons. You can close the app and keep playing.";
+        } else if (page == Page.FILE) {
+            heading = "File saved to Downloads";
+            help = "Run only the file you just saved. Delete it when you finish.";
+        } else if (focusHelp != null) {
+            heading = (String)options.get(selected).getTag();
+            help = focusHelp;
+        } else if (!welcome && page != Page.MENU && page != Page.RECONNECT) {
+            heading = sides == 0 ? "" : layout == Grip.PAIR ? "Player 1" : layout == Grip.BOTH ? "Two players" : state;
+            help = "";
+        } else if (page == Page.MENU && sides == 3 && help.isEmpty() && (layout == Grip.PAIR || layout == Grip.BOTH)) {
+            help = "Hold "+playerShortcut()+" for 3 seconds to "+(layout == Grip.PAIR ? "play separately." : "use both as one controller.");
         }
         caption.setText(heading);
-        if (!Bridge.battery.isEmpty()) help = Bridge.battery + (help.isEmpty() ? "" : ". " + help);
         hint.setText(help);
         hint.setVisibility(help.isEmpty() ? View.GONE : View.VISIBLE);
         if (page == Page.RECONNECT && prefs.getBoolean("buttonReconnect", true)) {
@@ -599,7 +778,7 @@ public final class Setup extends Activity {
             cValue.setText(gameC() ? "In games" : "One or two players");
         }
         if (page == Page.WELCOME)
-            connectValue.setText(sides == 3 ? "Connected" : Bridge.running ? "Listening" : "Start");
+            connectValue.setText(sides == 3 ? "Test" : "Bluetooth is off".equals(Bridge.heading) ? "Bluetooth" : Bridge.running ? "Help" : "Start");
         if (page == Page.TEST) {
             String left = (sides & 1) == 0 ? "—" : session.leftSpeed+"°/s";
             String right = (sides & 2) == 0 ? "—" : session.rightSpeed+"°/s";
@@ -609,11 +788,11 @@ public final class Setup extends Activity {
             key.setText(Bridge.shortcut);
             Bridge.shortcut = null;
         }
-        if (page == Page.TEST && !heading.equals(lastHeading)) {
+        if (page == Page.TEST && !Bridge.heading.equals(lastHeading)) {
             key.setText("Press a button");
             stick.setText("Move a stick");
         }
-        lastHeading = heading;
+        lastHeading = Bridge.heading;
     }
 
     private final Runnable refresh = new Runnable(){
@@ -648,7 +827,7 @@ public final class Setup extends Activity {
         super.onResume();
         if (inSettings) {
             inSettings = false;
-            open(page);
+            open(page == Page.FILE && !OfflineSetup.pending(this) ? Page.GYRO : page);
         }
         visible = true;
         testing = page == Page.TEST;
@@ -680,7 +859,10 @@ public final class Setup extends Activity {
         super.onRequestPermissionsResult(code,permissions,results);
         requestingPermission = false;
         if(code==21 && allowed(this)) start();
-        else Bridge.status("Permission needed","Allow Nearby devices to connect your Joy-Cons.");
+        else {
+            Bridge.status("Allow Nearby devices","Open Android Settings → Apps → Joy-Con 2 Driver → Permissions.");
+            Toast.makeText(this,"Allow Nearby devices in Android Settings → Apps → Joy-Con 2 Driver → Permissions.",Toast.LENGTH_LONG).show();
+        }
     }
     void start(){
         if(!allowed(this)){
@@ -716,9 +898,9 @@ public final class Setup extends Activity {
         }
         if (page == Page.TEST && joy) {
             if (event.getRepeatCount() == 0) {
-                String button = KeyEvent.keyCodeToString(code).replace("KEYCODE_","").replace("BUTTON_","");
-                if (extras) button = code == KeyEvent.KEYCODE_BUTTON_1 ? "GL  (Button 1)" : "GR  (Button 2)";
-                String source = extras ? "" : name.substring(Pad.PREFIX.length())+"   ";
+                String button = buttonLabel(code);
+                String source = name.startsWith(Pad.PREFIX+"P1") ? "P1   " :
+                    name.startsWith(Pad.PREFIX+"P2") ? "P2   " : "";
                 Bridge.shortcut = null;
                 key.setText(source + button + (event.getAction()==KeyEvent.ACTION_DOWN ? " pressed" : " released"));
             }
@@ -750,6 +932,18 @@ public final class Setup extends Activity {
         }
     }
 
+    private static String buttonLabel(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_BUTTON_1: return "GL";
+            case KeyEvent.KEYCODE_BUTTON_2: return "GR";
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: return "Left stick";
+            case KeyEvent.KEYCODE_BUTTON_THUMBR: return "Right stick";
+            case KeyEvent.KEYCODE_BUTTON_START: return "+";
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return "−";
+            default: return KeyEvent.keyCodeToString(code).replace("KEYCODE_","").replace("BUTTON_","").replace('_',' ');
+        }
+    }
+
     private int direction, lastHat;
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event);
@@ -759,7 +953,9 @@ public final class Setup extends Activity {
         int hatX = (int)event.getAxisValue(MotionEvent.AXIS_HAT_X);
         int hatY = (int)event.getAxisValue(MotionEvent.AXIS_HAT_Y);
         if (page != Page.TEST || !name.startsWith(Pad.PREFIX)) {
-            int next = hatY != 0 ? hatY : y < -.6f ? -1 : y > .6f ? 1 : 0;
+            float rightY = event.getAxisValue(MotionEvent.AXIS_RZ);
+            float vertical = Math.abs(y) >= Math.abs(rightY) ? y : rightY;
+            int next = hatY != 0 ? hatY : vertical < -.6f ? -1 : vertical > .6f ? 1 : 0;
             if (next != 0 && next != direction) {
                 if (options.isEmpty()) scroll.smoothScrollBy(0,next * px(60));
                 else focus(selected+next);
