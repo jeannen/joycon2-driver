@@ -1,6 +1,6 @@
 # Recheck motion when a controller connects during a game
 
-This optional patch is for developers building [Peanuts Native v0.2.3-2](https://github.com/igawa6/peanuts-native/tree/60b62eacff3e85d50c25fde93512b0b8d2f3bba0). If you use the regular Peanuts app, [connect both Joy-Cons on the home screen](../../README.md#aim-with-the-joy-cons-in-peanuts) before launching the game. You can skip this patch.
+This optional patch is for developers building [Peanuts Native v0.2.3-2](https://github.com/igawa6/peanuts-native/tree/60b62eacff3e85d50c25fde93512b0b8d2f3bba0). If you use the regular Peanuts app, [connect both Joy-Cons on the home screen](../../docs/player-guide.md#start-a-game) before launching the game. You can skip this patch.
 
 Android sometimes reports the buttons first and adds the gyro a few milliseconds later. [PadMotion.java, lines 54–65](https://github.com/igawa6/peanuts-native/blob/60b62eacff3e85d50c25fde93512b0b8d2f3bba0/app/src/main/java/dev/peanuts/app/PadMotion.java#L54-L65) records the first failed lookup with `pads.put(deviceId, null)`. [GameActivity.java, line 2113](https://github.com/igawa6/peanuts-native/blob/60b62eacff3e85d50c25fde93512b0b8d2f3bba0/app/src/main/java/dev/peanuts/app/GameActivity.java#L2113) clears the axis cache on a device change but leaves the failed lookup in place.
 

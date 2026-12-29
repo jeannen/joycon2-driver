@@ -1,6 +1,6 @@
 # Reconnect a Joy-Con 2 with a button
 
-This is Bluetooth firmware source for a private build. It cannot be installed through Obtainium. The APK uses a [separate Bluetooth component](hci/) for [Thor setup](../../README.md#thor-setup).
+This is Bluetooth firmware source for a private build. It cannot be installed through Obtainium. The APK uses a [separate Bluetooth component](hci/) for [Thor setup](../../docs/player-guide.md#thor-setup).
 
 The [previous Thor test](../../docs/technical/release.md#simultaneous-button-test-on-firmware-377) used a temporary administrator helper. It verified input with the public address. It did not exercise this patch.
 

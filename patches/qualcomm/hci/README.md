@@ -1,6 +1,6 @@
 # Button wake on Thor 377
 
-The [optional Thor setup](../../../README.md#thor-setup) loads this component when the Bluetooth service starts on the supported firmware. Normal Android Bluetooth remains available. The component calls the original vendor driver. The APK contains the adapter, not the vendor libraries.
+The [optional Thor setup](../../../docs/player-guide.md#thor-setup) loads this component when the Bluetooth service starts on the supported firmware. Normal Android Bluetooth remains available. The component calls the original vendor driver. The APK contains the adapter, not the vendor libraries.
 
 ## How it works
 
@@ -44,4 +44,4 @@ On the second boot, before opening the driver, A on the right and ↑ on the lef
 
 ## Removal
 
-Use [Remove setup or Restore previous setup](../../../README.md#remove-setup). The host tests exercise removal and restoration in a temporary directory. We verified the backup on the Thor and left the upgrade installed. The installer keeps the addresses on the device. Remove setup before uninstalling the driver. Uninstall alone leaves the previous group permissions in place until the next boot, so a new app assigned the same Android ID may be able to read those addresses.
+Use [Remove setup or Restore previous setup](../../../docs/player-guide.md#remove-setup). The host tests exercise removal and restoration in a temporary directory. We verified the backup on the Thor and left the upgrade installed. The installer keeps the addresses on the device. Remove setup before uninstalling the driver. Uninstall alone leaves the previous group permissions in place until the next boot, so a new app assigned the same Android ID may be able to read those addresses.

@@ -2,7 +2,7 @@
 
 One Android package contains the setup screen, Bluetooth listener and gamepad driver. The [release checklist](technical/release.md) tracks what needs hardware testing.
 
-On Thor build 377, [Thor setup](../README.md#thor-setup) installs a [Bluetooth component](../patches/qualcomm/hci/) alongside the motion helper. The separate [Qualcomm source patch](../patches/qualcomm/) is a firmware proposal only. The APK does not apply it.
+On Thor build 377, [Thor setup](player-guide.md#thor-setup) installs a [Bluetooth component](../patches/qualcomm/hci/) alongside the motion helper. The separate [Qualcomm source patch](../patches/qualcomm/) is a firmware proposal only. The APK does not apply it.
 
 The driver queues simultaneous button wakes. Once the first link connects, the other can start while the driver discovers services. After status 62, the driver allows one early retry on a new advertisement from the same controller. It ignores queued advertisements from before the failure. SYNC is independent of this retry limit. The driver reports success only when it receives input.
 
@@ -25,6 +25,20 @@ The driver queues simultaneous button wakes. Once the first link connects, the o
 [OfflineSetup](../android/OfflineSetup.java) exports a single line because the Thor runs each line independently. It checks the current APK hash before reading the [installer](../assets/offline-install.sh). The installer saves a recognized previous task before replacing it. It refuses unrelated tasks. The task uses a fixed, read-only copy and verifies its hash at each boot. App updates cannot substitute their own startup code. The [remover](../assets/offline-remove.sh) checks the file identity before deleting the task.
 
 [OfflineMotion](../android/OfflineMotion.java) drops administrator access, checks the original app data directory and accepts connections from the driver user only. The driver checks the helper's user and group. A connection must request a controller before the helper starts one. The driver sends 21-byte input reports to the local helper. Keep version 1 compatible across updates. A new helper requires removal and setup again.
+
+## Build
+
+Use a JDK with Java 11 compilation support and an Android SDK with platform 33 and build tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your installation. For APK builds on macOS or Linux, install Android NDK r28c (28.2.13676358) with SDK Manager or set `ANDROID_NDK_HOME` to your NDK directory. Install `zip` and `shasum`. See the [third-party notices](../assets/NOTICE.txt).
+
+The APK also builds the [Thor Bluetooth component](../patches/qualcomm/hci/). Set `THOR_HIDL_DIR` and `THOR_VNDK_INCLUDE` as described there. The build checks the compiled component against the tested binary hash.
+
+```sh
+bash check.sh
+bash build.sh
+python3 tests/setup.py build/joycon2-driver-debug.apk
+```
+
+The last command tests the installer and removal in a temporary directory without administrator access. The first command runs offline tests. The second also runs them and creates `build/joycon2-driver-debug.apk`. Debug builds use a separate package and a new temporary signing key each time. Installing a new debug build requires removing the previous debug package and loses its settings.
 
 ## References
 
