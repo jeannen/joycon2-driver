@@ -106,6 +106,8 @@ public final class EdenService extends AccessibilityService implements InputMana
         input.registerInputDeviceListener(this, main);
         active = this;
         checkHomeOnConnection();
+        // After memory pressure Android can restore this service without restoring Bridge.
+        AutoStart.resumeListening(this, "accessibility connected");
         changed();
     }
 
